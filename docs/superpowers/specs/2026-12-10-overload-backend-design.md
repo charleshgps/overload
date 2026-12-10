@@ -39,10 +39,12 @@ Toda tabela de usuário tem: `id` (uuid, gerado no cliente), `user_id` (dono), `
 ### Núcleo (etapas 2 e 3)
 - `profiles`: `id` (igual ao id do login), `display_name`, `locale` (`pt-BR`, `en` ou `es`), `weight_unit` (`kg` ou `lb`), `consent_at`, `terms_version`.
 - `exercises`: catálogo. `owner_id` nulo para exercícios do app (leitura para todos) ou preenchido para exercícios do próprio usuário. Colunas: `slug`, `name` (usado só nos exercícios do próprio usuário), `muscle_group`, `unit` (`kg` ou `s`).
-- `workouts`: `name`, `focus`, `weekday` (0 a 6, opcional), `location` (`gym` ou `home`), `position`, `archived`.
+- `workouts`: `name`, `focus`, `weekday` (0 a 6, opcional), `location` (`gym` ou `home`), `position`, `archived`, `template_code` (`A`, `B`, `C`, `H1`, `H2` ou nulo).
+  - **`workouts.template_code`:** de qual treino inicial a linha veio. Liga o formato antigo na importação.
 - `workout_exercises`: `workout_id`, `exercise_id`, `sets_count`, `rep_min`, `rep_max`, `rest_s`, `is_core` (entra no modo curto), `substitute_id`, `position`.
 - `sessions`: `date`, `workout_id`, `mode` (`full`, `short` ou `alt`), `completed_at`.
-- `set_logs`: `session_id`, `workout_exercise_id`, `set_number`, `kg`, `reps`, `done`. A carga é sempre guardada em kg; a conversão para `lb` é só de exibição.
+- `set_logs`: `session_id`, `workout_exercise_id`, `exercise_id`, `set_number`, `kg`, `reps`, `done`. A carga é sempre guardada em kg; a conversão para `lb` é só de exibição.
+  - **`set_logs.exercise_id`:** o exercício de fato feito. Ele é o substituto no modo `alt` e mantém o histórico por exercício entre treinos, como o app atual faz ("Supino reto" é o mesmo em A e C).
 - `body_weights`: `date`, `kg`. Único por usuário e dia.
 
 Os treinos atuais (A, B, C, Casa 1 e Casa 2) viram o **modelo inicial copiado para cada usuário novo**, que ele pode editar. O nome dos treinos copiados já sai no idioma do usuário.
@@ -51,7 +53,10 @@ Os treinos atuais (A, B, C, Casa 1 e Casa 2) viram o **modelo inicial copiado pa
 `foods` (catálogo mais alimentos próprios), `recipes` e `recipe_items`, `nutrition_targets` (metas diárias), `meal_plans` e `meal_plan_items` (cardápio semanal) e `meal_logs` (o que foi comido). O detalhamento das colunas desta parte é feito num documento próprio antes da etapa 4, partindo do app de acompanhamento nutricional já existente.
 
 ### Tradução do catálogo
-`exercise_translations` (`exercise_id`, `locale`, `name`, `instructions`) e, na etapa 4, `food_translations` (`food_id`, `locale`, `name`). Itens criados pelo usuário têm um único nome, no idioma em que ele escreveu, e não são traduzidos.
+`exercise_translations` (`id`, `exercise_id`, `locale`, `name`, `instructions`) e, na etapa 4, `food_translations` (`food_id`, `locale`, `name`). Itens criados pelo usuário têm um único nome, no idioma em que ele escreveu, e não são traduzidos.
+- **`exercise_translations.id`:** coluna uuid, para que todas as tabelas sincronizem pela mesma chave.
+
+Os catálogos (`exercises`, `exercise_translations`) e `profiles` também têm `updated_at`, `server_updated_at` e `deleted_at`, para sincronizar pelo mesmo motor.
 
 ### Validação no banco
 Restrições `CHECK` (por exemplo carga entre 0 e 1000 kg, repetições entre 0 e 1000, textos com tamanho máximo, valores permitidos para `locale`, `mode` e `location`), mais limites por usuário (número máximo de treinos, de exercícios próprios e de séries por dia) aplicados por gatilho, para impedir abuso e proteger os 500 MB.

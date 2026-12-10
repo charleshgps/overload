@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -113,14 +113,20 @@ describe.skipIf(!env)('isolation between users on the remote test project', () =
   it(
     'the service role key is not in the built app',
     () => {
-      // Build only when there is no dist yet; otherwise reuse the existing build.
-      if (!existsSync('dist/assets')) execSync('npm run build', { stdio: 'pipe' });
-      const files = readdirSync('dist/assets').filter((f) => f.endsWith('.js'));
+      // Always build fresh so a stale dist cannot pass.
+      execSync('npm run build', { stdio: 'pipe' });
+      const files = listFiles('dist');
       expect(files.length).toBeGreaterThan(0);
-      for (const f of files) {
-        expect(readFileSync(`dist/assets/${f}`, 'utf8')).not.toContain(serviceKey);
-      }
+      // Boolean assertions with fixed messages: a failure must never print the key or a bundle.
+      const leaked = files.filter((f) => readFileSync(f, 'utf8').includes(serviceKey));
+      expect(leaked.length === 0, 'service role key found in the built app').toBe(true);
     },
     300_000,
   );
 });
+
+function listFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? listFiles(`${dir}/${e.name}`) : [`${dir}/${e.name}`],
+  );
+}

@@ -12,7 +12,7 @@
     "test:db": "vitest run tests/db",
     "gen:catalog": "tsx scripts/gen-catalog.ts",
     "test:remote": "vitest run --config vitest.remote.config.ts",
-    "db:push:test": "supabase db push --db-url \"$TEST_DB_URL\"",
+    "db:push:test": "tsx scripts/db-push-test.ts",
     "db:push:prod": "supabase db push --linked"
   },
   "repository": {

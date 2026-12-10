@@ -143,7 +143,7 @@
   "plano.progression": "Progressão",
   "plano.progressionText": "Bateu o topo da faixa em todas as séries com boa técnica: suba a carga (2–5%; pernas 5–10%). Nas semanas 1 e 2, pare com 2–3 repetições sobrando. Dor aguda ou articular: pare o exercício.",
   "plano.backup": "Backup dos dados",
-  "plano.backupText": "Os registros ficam só neste iPhone. Exporte de vez em quando e guarde o arquivo no iCloud Drive ou envie para você mesmo.",
+  "plano.backupTextSynced": "Seus registros ficam na sua conta e neste aparelho. O arquivo é uma cópia extra.",
   "plano.lastBackup": "Último backup: {date}.",
   "plano.noBackup": "Nenhum backup feito ainda.",
   "plano.export": "Exportar backup",
@@ -170,7 +170,9 @@
   "login.err.wait": "Muitas tentativas. Aguarde alguns segundos.",
   "login.err.crypto": "Este navegador não permite criar a senha com segurança. Abra o app pelo endereço https.",
   "login.err.storage": "Este navegador não está guardando os dados.",
-  "plano.imported.zero": "Nenhum dia importado",
-  "plano.imported.one": "{n} dia importado",
-  "plano.imported.other": "{n} dias importados"
+  "plano.imported.zero": "Nenhum registro importado",
+  "plano.imported.one": "{n} registro importado",
+  "plano.imported.other": "{n} registros importados",
+  "plano.unmapped.one": "{n} registro ficou de fora.",
+  "plano.unmapped.other": "{n} registros ficaram de fora."
 }

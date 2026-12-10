@@ -177,6 +177,16 @@ export function onChange(fn: () => void): () => void {
 
 // ---- Queries ----
 
+/** The signed-in user's id, or '' while no store is loaded (no account yet). */
+export const currentUserId = (): string => userId;
+
+/** A copy of every row in memory (app catalog included), without local fields, for the backup. */
+export function snapshot(): Partial<Record<TableName, AnyRow[]>> {
+  return Object.fromEntries(TABLES.map((t) => [t, [...rows[t].values()].map((r) => ({ ...r }))])) as Partial<
+    Record<TableName, AnyRow[]>
+  >;
+}
+
 /** Active workouts (not deleted, not archived), by position. */
 export function workouts(): Workout[] {
   rebuildCatalog();
@@ -187,6 +197,12 @@ export function workouts(): Workout[] {
 export function workoutById(id: string): Workout | null {
   rebuildCatalog();
   return workoutIndex.get(id) ?? null;
+}
+
+/** Any non-deleted exercise (catalog or the user's own). */
+export function exerciseById(id: string): Exercise | null {
+  rebuildCatalog();
+  return exerciseIndex.get(id) ?? null;
 }
 
 export function exerciseName(e: Exercise): string {
@@ -283,6 +299,30 @@ export function bestKgBefore(exerciseId: string, before: IsoDate): number | null
     }
   }
   return best;
+}
+
+/**
+ * Done sets per performed exercise (set_logs.exercise_id), one entry per live day with done
+ * sets, by date. Map order = first day the exercise was done.
+ */
+export function doneHistory(): Map<string, { date: IsoDate; sets: SetLog[] }[]> {
+  const out = new Map<string, { date: IsoDate; sets: SetLog[] }[]>();
+  const days = [...sessionByDate.values()].filter(live).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  for (const s of days) {
+    const byEx = new Map<string, SetLogRow[]>();
+    for (const r of setsBySession.get(s.id) ?? []) {
+      if (!r.done) continue;
+      const list = byEx.get(r.exercise_id) ?? [];
+      list.push(r);
+      byEx.set(r.exercise_id, list);
+    }
+    for (const [ex, list] of byEx) {
+      const entries = out.get(ex) ?? [];
+      entries.push({ date: s.date, sets: list.sort((a, b) => a.set_number - b.set_number).map(toSet) });
+      out.set(ex, entries);
+    }
+  }
+  return out;
 }
 
 export function bodyWeight(date: IsoDate): number | null {

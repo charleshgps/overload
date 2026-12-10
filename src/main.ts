@@ -7,7 +7,6 @@ import { bindHandlers } from './handlers';
 import { initLocale } from './i18n';
 import { S } from './state';
 import { loadStore, onChange } from './store/data';
-import { loadDays } from './store/days';
 import { initTimer } from './ui/timer';
 
 /** Loads the signed-in user's rows from the local database; with no account yet the store stays empty. */
@@ -22,7 +21,6 @@ async function loadData(): Promise<void> {
 }
 
 async function startApp(): Promise<void> {
-  S.days = loadDays(); // still read by Evolucao and Plano
   await loadData();
   onChange(render);
   S.ready = true;

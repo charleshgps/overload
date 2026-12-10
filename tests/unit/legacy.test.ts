@@ -143,6 +143,17 @@ describe('legacyToRows', () => {
     expect(ids(a)).toEqual(ids(b));
     expect(ids(a)).toHaveLength(3);
   });
+
+  it('a finish time outside 0000..9999 leaves the day not completed instead of failing the import', () => {
+    const days: LegacyDays = {
+      '2026-12-07': { wid: 'A', fin: 1e17 }, // beyond what Date can hold
+      '2026-12-08': { wid: 'B', fin: -8e15 }, // year -251540: Postgres would refuse it
+      '2026-12-09': { wid: 'C', fin: 3e14 }, // year 11476
+      '2026-12-10': { wid: 'A', fin: 1 },
+    };
+    const { rows } = legacyToRows(days, ctx, NOW);
+    expect(rows.sessions?.map((s) => s.completed_at)).toEqual([null, null, null, '1970-01-01T00:00:00.001Z']);
+  });
 });
 
 describe('legacy backups', () => {

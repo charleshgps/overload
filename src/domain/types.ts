@@ -3,8 +3,6 @@ import type { IsoDate } from '../lib/dates';
 export type WorkoutId = 'A' | 'B' | 'C' | 'H1' | 'H2';
 export type Mode = 'full' | 'short' | 'alt';
 export type Unit = 'reps' | 's';
-// Stage 1 day records, still used by the views until they move to table rows (Task 7/8).
-export type { LegacySetLog, LegacyDayRecord as DayRecord, LegacyDays as Days } from '../legacy/days';
 
 export interface Exercise { id: string; slug: string | null; name: string; unit: 'kg' | 's' }
 export interface WorkoutExercise {

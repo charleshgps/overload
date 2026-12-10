@@ -143,7 +143,7 @@
   "plano.progression": "Progression",
   "plano.progressionText": "Hit the top of the range on every set with good form: increase the load (2–5%; legs 5–10%). In weeks 1 and 2, stop with 2–3 reps in reserve. Sharp or joint pain: stop the exercise.",
   "plano.backup": "Data backup",
-  "plano.backupText": "Your records stay on this iPhone only. Export now and then and keep the file in iCloud Drive or send it to yourself.",
+  "plano.backupTextSynced": "Your records are kept in your account and on this device. The file is an extra copy.",
   "plano.lastBackup": "Last backup: {date}.",
   "plano.noBackup": "No backup yet.",
   "plano.export": "Export backup",
@@ -170,7 +170,9 @@
   "login.err.wait": "Too many attempts. Wait a few seconds.",
   "login.err.crypto": "This browser cannot create the password securely. Open the app from its https address.",
   "login.err.storage": "This browser is not saving your data.",
-  "plano.imported.zero": "No days imported",
-  "plano.imported.one": "{n} day imported",
-  "plano.imported.other": "{n} days imported"
+  "plano.imported.zero": "No records imported",
+  "plano.imported.one": "{n} record imported",
+  "plano.imported.other": "{n} records imported",
+  "plano.unmapped.one": "{n} record was left out.",
+  "plano.unmapped.other": "{n} records were left out."
 }

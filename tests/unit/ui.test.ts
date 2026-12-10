@@ -47,4 +47,26 @@ describe('language switch', () => {
     render();
     expect(document.getElementById('msg')?.textContent).toBe('This browser is not saving your data.');
   });
+
+  it('the language picker in Plano also saves the locale on the profile', async () => {
+    const db = await openLocalDb(`ui-${Math.random()}`);
+    const U = '00000000-0000-4000-8000-0000000000e3';
+    const at = '2026-12-01T00:00:00.000Z';
+    const profile = {
+      id: U, display_name: null, locale: 'pt-BR', weight_unit: 'kg', consent_at: at, terms_version: '1',
+      created_at: at, updated_at: at, deleted_at: null,
+    };
+    await db.put('profiles', [profile]);
+    await loadStore(db, U);
+    bindHandlers();
+    S.ready = true;
+    S.tab = 'plano';
+    S.msg = '';
+    render();
+    const sel = document.getElementById('lang') as HTMLSelectElement;
+    sel.value = 'es';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(async () => expect((await db.all('profiles'))[0].locale).toBe('es'));
+    expect(document.querySelector('h1')?.textContent).toBe('Plan');
+  });
 });

@@ -102,6 +102,19 @@ function inRange(v: number | null | undefined, max: number, decimals: number): n
   return Math.round(v * f) / f;
 }
 
+const MAX_FIN = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+
+/**
+ * completed_at for a legacy `fin` (epoch ms), or null. A time before 1970 or after year 9999
+ * cannot come from the old app; such a value would make toISOString() throw (beyond what Date
+ * holds) or give a year Postgres refuses, failing the whole push. The day is then imported as
+ * not finished: its sets are kept and the user can finish it again.
+ */
+function finishedAt(fin: number | undefined): string | null {
+  if (typeof fin !== 'number' || !Number.isFinite(fin) || fin < 0 || fin > MAX_FIN) return null;
+  return new Date(fin).toISOString();
+}
+
 const isEmptySet = (s: LegacySetLog | null | undefined): boolean =>
   !s || (s.kg == null && s.r == null && s.ok !== true);
 
@@ -149,14 +162,14 @@ export function legacyToRows(
     const code = day.wid ?? WEEKDAY_WORKOUT[weekdayOf(date)];
     const workout = code !== undefined && Object.hasOwn(ctx.workoutsByCode, code) ? ctx.workoutsByCode[code] : undefined;
     const sid = sessionId(userId, date);
-    const fin = typeof day.fin === 'number' && Number.isFinite(day.fin) ? new Date(day.fin) : null;
+    const fin = finishedAt(day.fin);
     sessions.push({
       id: sid,
       user_id: userId,
       date,
       workout_id: workout?.id ?? null,
       mode: normalizeMode(day.mode),
-      completed_at: fin && !Number.isNaN(fin.getTime()) ? fin.toISOString() : null,
+      completed_at: fin,
       ...stamps,
     });
 

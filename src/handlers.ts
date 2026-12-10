@@ -8,8 +8,8 @@ import { toIso } from './lib/dates';
 import { parseNum } from './lib/numbers';
 import { S } from './state';
 import {
-  InvalidValueError, chooseWorkout, doneCount, finishSession, logSet as storeLogSet, reopenSession, saveBodyWeight,
-  setMode, setsOf, unmarkSet, workoutFor,
+  InvalidValueError, chooseWorkout, currentUserId, doneCount, finishSession, logSet as storeLogSet, reopenSession,
+  saveBodyWeight, setMode, setProfileLocale, setsOf, unmarkSet, workoutFor,
 } from './store/data';
 import { addTimer, hideTimer, initTimer, keepAwake, startTimer, stopTimer } from './ui/timer';
 import { toast } from './ui/toast';
@@ -201,7 +201,10 @@ function onChange(ev: Event): void {
   const el = ev.target;
   if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLSelectElement)) return;
   if (el.id === 'lang') {
-    setLocale(el.value as Locale);
+    const locale = el.value as Locale;
+    setLocale(locale);
+    // Also kept on the profile, to follow the account to other devices (no store before sign in).
+    if (currentUserId()) follow(setProfileLocale(locale));
     initTimer();
     render();
     return;

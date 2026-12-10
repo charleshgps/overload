@@ -24,6 +24,8 @@ beforeEach(async () => {
   db = await createTestDb();
   await addAuthUser(db, A);
   await addAuthUser(db, B);
+  // Signup (0002) creates a profile and the starter workouts; these tests start from empty accounts.
+  await db.exec('delete from workout_exercises; delete from workouts; delete from profiles;');
 });
 
 const insertWeight = (tx: Queryable, id: string, user: string, date: string, kg: number, updatedAt = 'now()') =>
@@ -71,9 +73,13 @@ describe('core schema', () => {
       tx.query(`insert into exercises (id, owner_id, name, unit, updated_at) values ($1, $2, 'Remada', 'kg', now())`, [own, A]),
     );
 
-    expect((await asUser(db, A, (tx) => tx.query('select id from exercises'))).rows).toHaveLength(2);
-    expect((await asUser(db, B, (tx) => tx.query('select id from exercises'))).rows).toEqual([{ id: E1 }]);
-    expect((await asUser(db, B, (tx) => tx.query('select id from exercise_translations'))).rows).toEqual([{ id: T1 }]);
+    // The generated app catalog (0002) is left out of the counts.
+    const visible = `select id from exercises where slug = 'bench-press' or owner_id is not null`;
+    expect((await asUser(db, A, (tx) => tx.query(visible))).rows).toHaveLength(2);
+    expect((await asUser(db, B, (tx) => tx.query(visible))).rows).toEqual([{ id: E1 }]);
+    expect(
+      (await asUser(db, B, (tx) => tx.query('select id from exercise_translations where exercise_id = $1', [E1]))).rows,
+    ).toEqual([{ id: T1 }]);
 
     // Clients cannot write the app catalog or its translations.
     await expect(
@@ -387,7 +393,9 @@ describe('storage limits and history', () => {
     for (const t of ['workouts', 'workout_exercises', 'sessions', 'set_logs']) {
       expect((await db.query(`select id from ${t}`)).rows).toHaveLength(0);
     }
-    expect((await db.query('select id from exercises')).rows).toEqual([{ id: E1 }]);
+    expect((await db.query('select id from exercises where owner_id is not null or id = $1', [E1])).rows).toEqual([
+      { id: E1 },
+    ]);
   });
 
   it('updated_at more than a day ahead is refused', async () => {

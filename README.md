@@ -49,3 +49,15 @@ Nenhum texto visível fica fora de `src/i18n/`; um teste falha se aparecer letra
 1. Copie `src/i18n/en.json` para `src/i18n/<código>.json` e traduza todos os valores (o teste exige as mesmas chaves nos catálogos).
 2. Em `src/i18n/index.ts`, inclua o código no tipo `Locale`, em `LOCALES`, no objeto `catalogs` e, se quiser detecção automática, em `detectLocale`.
 3. Acrescente a chave `lang.<código>` (o nome do idioma escrito nele mesmo) em todos os catálogos.
+
+## Banco de dados
+
+As migrações ficam em `supabase/migrations/`. `npm run test:db` as aplica num Postgres em memória (PGlite) e testa regras por linha, conflitos e limites, sem rede.
+
+Para testar o isolamento entre usuários no Supabase de verdade, use um projeto separado só para testes (nunca o de produção):
+
+1. Copie `.env.test.example` para `.env.test` (ignorado pelo git) e preencha `TEST_SUPABASE_URL`, `TEST_SUPABASE_ANON_KEY`, `TEST_SUPABASE_SERVICE_KEY` e `TEST_DB_URL` com os dados do projeto de testes. A chave *service role* nunca recebe o prefixo `VITE_` e nunca vai para o app.
+2. `npm run db:push:test` aplica as migrações no projeto de testes (carregue o `.env.test` no shell antes, para que `TEST_DB_URL` exista).
+3. `npm run test:remote` cria dois usuários temporários, verifica o isolamento e apaga os usuários no fim. Sem `.env.test`, a suíte aparece como *skipped*.
+
+Para produção: `npx supabase link --project-ref <ref de produção>` e depois `npm run db:push:prod`.

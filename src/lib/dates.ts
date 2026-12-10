@@ -22,3 +22,10 @@ export const mondayOf = (s: IsoDate): IsoDate => shiftDays(s, -((weekdayOf(s) + 
 
 export const isIsoDate = (v: unknown): v is IsoDate =>
   typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Reads a stored date written as ISO (YYYY-MM-DD) or in the legacy DD/MM/YYYY format. */
+export function parseStoredDate(raw: string): IsoDate | null {
+  if (isIsoDate(raw)) return raw;
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(raw);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}

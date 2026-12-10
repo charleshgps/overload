@@ -21,6 +21,7 @@ Diferenças intencionais em relação ao app atual:
 - Cartão de idioma no início do Plano.
 - Cartão de backup sempre visível (o app é sempre o PWA local); sem o aviso "Modo local".
 - O dia da semana por extenso vem do `Intl` ("Segunda-feira" em vez de "Segunda").
+- A data do último backup passa a ser gravada como AAAA-MM-DD (dia local) e mostrada no formato do idioma; o valor antigo DD/MM/AAAA continua sendo lido.
 - Registros novos gravam o modo em inglês (`"full"`, `"short"`, `"alt"`); o app antigo leria um backup novo sempre como treino completo.
 
 Pendente (ação de pessoas): revisão dos textos `en.json` e `es.json` por alguém fluente, em especial os nomes dos exercícios.

@@ -1,9 +1,11 @@
 import type { WorkoutId } from '../../domain/types';
 import { WORKOUTS, workoutFocus, workoutName } from '../../domain/workouts';
 import { LOCALES, getLocale, t } from '../../i18n';
+import { parseStoredDate, toIso } from '../../lib/dates';
 import { esc } from '../../lib/html';
 import { S, persist } from '../../state';
 import { buildBackup, mergeDays, parseBackup } from '../../store/days';
+import { fullDate } from '../../ui/format';
 import { toast } from '../../ui/toast';
 
 const LAST_BACKUP_KEY = 'treino-lastbackup';
@@ -22,7 +24,8 @@ function vBackup(): string {
   } catch {
     lb = '';
   }
-  const status = lb ? t('plano.lastBackup', { date: lb }) : t('plano.noBackup');
+  const last = parseStoredDate(lb);
+  const status = last ? t('plano.lastBackup', { date: fullDate(last) }) : t('plano.noBackup');
   return `<section class="card"><h2>${esc(t('plano.backup'))}</h2><p class="mut">${esc(t('plano.backupText'))} ${esc(status)}</p><div class="row" style="display:flex;gap:10px;margin-top:12px"><button class="p" style="flex:1" data-a="export">${esc(t('plano.export'))}</button><button style="flex:1" data-a="import">${esc(t('plano.import'))}</button></div><button style="width:100%;margin-top:10px" data-a="logout">${esc(t('plano.logout'))}</button><input id="imp" type="file" accept="application/json,.json" hidden></section>`;
 }
 
@@ -45,12 +48,12 @@ export function vPlano(): string {
 /** Shares the backup file when the device supports it; otherwise downloads it. */
 export function doExport(after: () => void): void {
   const now = new Date();
-  const isoDay = now.toISOString().slice(0, 10);
+  const isoDay = toIso(now); // local day, not UTC
   const name = `treino-backup-${isoDay}.json`;
   const txt = buildBackup(S.days, now);
   const done = (): void => {
     try {
-      localStorage.setItem(LAST_BACKUP_KEY, isoDay.split('-').reverse().join('/'));
+      localStorage.setItem(LAST_BACKUP_KEY, isoDay);
     } catch {
       /* storage unavailable */
     }

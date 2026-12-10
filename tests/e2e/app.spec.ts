@@ -79,3 +79,9 @@ test('login: wrong password is rejected and the right one opens the app', async 
   await page.locator('#lf button[type=submit]').click();
   await expect(page.locator('#login')).toHaveCount(0);
 });
+
+test('native controls use the dark color scheme', async ({ page }) => {
+  await open(page);
+  const scheme = await page.evaluate(() => document.querySelector<HTMLMetaElement>('meta[name=color-scheme]')?.content);
+  expect(scheme).toBe('dark');
+});

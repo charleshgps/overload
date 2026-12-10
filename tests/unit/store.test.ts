@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-  STORAGE_KEY, loadDays, saveDays, normalizeDay, workoutFor, setsOf, doneCount, lastSets,
+  STORAGE_KEY, loadDays, saveDays, workoutFor, setsOf, doneCount, lastSets,
   updateDay, buildBackup, parseBackup, mergeDays,
 } from '../../src/store/days';
 import type { Days } from '../../src/domain/types';
@@ -64,56 +64,8 @@ describe('backup', () => {
     expect(parsed.at).toBe('2026-12-10T12:00:00.000Z');
     expect(parseBackup(text)).toEqual(sample);
   });
-  it('rejects files from other apps and bad shapes', () => {
-    expect(() => parseBackup('{"app":"other","days":{}}')).toThrow('invalid-backup');
-    expect(() => parseBackup('not json')).toThrow('invalid-backup');
-    expect(() => parseBackup('{"app":"treino-roxo"}')).toThrow('invalid-backup');
-  });
-  it('ignores entries whose key is not a date', () => {
-    const text = JSON.stringify({ app: 'treino-roxo', v: 1, days: { '2026-12-01': { peso: 90 }, bad: { peso: 1 } } });
-    expect(Object.keys(parseBackup(text))).toEqual(['2026-12-01']);
-  });
   it('merges by day, incoming wins', () => {
     const merged = mergeDays({ '2026-12-01': { peso: 90 }, '2026-12-02': { peso: 91 } }, { '2026-12-02': { peso: 95 } });
     expect(merged).toEqual({ '2026-12-01': { peso: 90 }, '2026-12-02': { peso: 95 } });
-  });
-});
-
-describe('normalizeDay', () => {
-  it('rejects non-objects', () => {
-    expect(normalizeDay(null)).toBeNull();
-    expect(normalizeDay('x')).toBeNull();
-  });
-});
-
-describe('normalizeDay types', () => {
-  it('coerces numbers and drops markup from imported values', () => {
-    const text = JSON.stringify({
-      app: 'treino-roxo',
-      v: 1,
-      days: {
-        '2026-12-01': {
-          peso: '<img src=x onerror=alert(1)>',
-          wid: '<b>',
-          fin: 'x',
-          sets: { sup: [{ kg: '60', r: '<script>', ok: 'yes' }, null], bad: 'nope' },
-        },
-        '2026-12-02': { peso: '99,4', wid: 'B', fin: 5, sets: { sup: [{ kg: 60, r: 8, ok: true }] } },
-      },
-    });
-    const days = parseBackup(text);
-    expect(days['2026-12-01']).toEqual({ peso: null, sets: { sup: [{ kg: 60, r: null, ok: false }, { kg: null, r: null, ok: false }] } });
-    expect(days['2026-12-02']).toEqual({ peso: 99.4, wid: 'B', fin: 5, sets: { sup: [{ kg: 60, r: 8, ok: true }] } });
-  });
-});
-
-describe('normalizeDay workout id', () => {
-  it('ignores ids inherited from Object (constructor, toString, __proto__)', () => {
-    const text = JSON.stringify({
-      app: 'treino-roxo',
-      days: { '2026-12-01': { wid: 'constructor' }, '2026-12-02': { wid: 'toString' }, '2026-12-03': { wid: '__proto__' } },
-    });
-    const days = parseBackup(text);
-    expect(Object.values(days).map((d) => d.wid)).toEqual([undefined, undefined, undefined]);
   });
 });

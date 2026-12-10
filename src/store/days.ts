@@ -1,52 +1,12 @@
 import type { DayRecord, Days, SetLog, WorkoutId } from '../domain/types';
-import { WEEKDAY_WORKOUT, WORKOUTS, normalizeMode } from '../domain/workouts';
-import { parseNum } from '../lib/numbers';
-import { isIsoDate, weekdayOf, type IsoDate } from '../lib/dates';
+import { WEEKDAY_WORKOUT } from '../domain/workouts';
+import { weekdayOf, type IsoDate } from '../lib/dates';
+import { STORAGE_KEY, parseLegacyBackup, readLegacyStorage } from '../legacy/days';
 
-export const STORAGE_KEY = 'treino-roxo';
-
-const toSet = (raw: unknown): SetLog => {
-  const z = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return { kg: parseNum(z.kg), r: parseNum(z.r), ok: z.ok === true };
-};
-
-/** Copies a stored or imported day keeping only known fields with the right types (files may be edited by hand). */
-export function normalizeDay(raw: unknown): DayRecord | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const r = raw as Record<string, unknown>;
-  const d: DayRecord = {};
-  if ('peso' in r) d.peso = parseNum(r.peso);
-  if (typeof r.wid === 'string' && Object.hasOwn(WORKOUTS, r.wid)) d.wid = r.wid as WorkoutId;
-  if ('mode' in r) d.mode = normalizeMode(r.mode);
-  if (r.sets && typeof r.sets === 'object' && !Array.isArray(r.sets)) {
-    const sets: Record<string, SetLog[]> = {};
-    for (const [k, v] of Object.entries(r.sets as Record<string, unknown>)) {
-      if (Array.isArray(v)) sets[k] = v.map(toSet);
-    }
-    d.sets = sets;
-  }
-  if (typeof r.fin === 'number' && Number.isFinite(r.fin)) d.fin = r.fin;
-  return d;
-}
-
-function normalizeAll(raw: unknown): Days {
-  const out: Days = {};
-  if (!raw || typeof raw !== 'object') return out;
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!isIsoDate(k)) continue;
-    const day = normalizeDay(v);
-    if (day) out[k] = day;
-  }
-  return out;
-}
+export { STORAGE_KEY, normalizeDay } from '../legacy/days';
 
 export function loadDays(): Days {
-  try {
-    const j = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-    return normalizeAll(j?.days);
-  } catch {
-    return {};
-  }
+  return readLegacyStorage() ?? {};
 }
 
 export function saveDays(days: Days): boolean {
@@ -89,18 +49,6 @@ export function buildBackup(days: Days, now: Date = new Date()): string {
   return JSON.stringify({ app: 'treino-roxo', v: 1, days, at: now.toISOString() }, null, 1);
 }
 
-export function parseBackup(text: string): Days {
-  let j: unknown;
-  try {
-    j = JSON.parse(text);
-  } catch {
-    throw new Error('invalid-backup');
-  }
-  const o = j as { app?: unknown; days?: unknown } | null;
-  if (!o || o.app !== 'treino-roxo' || typeof o.days !== 'object' || o.days === null) {
-    throw new Error('invalid-backup');
-  }
-  return normalizeAll(o.days);
-}
+export const parseBackup = parseLegacyBackup;
 
 export const mergeDays = (base: Days, incoming: Days): Days => ({ ...base, ...incoming });

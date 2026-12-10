@@ -30,30 +30,34 @@ Limites do plano gratuito do Supabase conferidos em 2026-12-10 na página de pre
 
 ## 4. Modelo de dados
 
-Toda tabela de usuário tem: `id uuid` (gerado no cliente), `user_id uuid` (dono), `created_at`, `updated_at` (hora do cliente, usada para decidir conflitos), `server_updated_at` (hora do servidor, preenchida por gatilho e usada como cursor de sincronização) e `deleted_at` (exclusão lógica).
+### Convenção de nomes
+Tabelas e colunas em português, em minúsculas, sem acento, com sublinhado entre palavras (`treino_exercicios`, `atualizado_em`). Nos textos e nas telas aparecem como Usuarios, Treinos etc., mas no Postgres ficam em minúsculas **sem aspas**: nomes escritos com maiúsculas entre aspas obrigariam a repetir as aspas em toda consulta, enquanto sem aspas o banco ignora a diferença de caixa e `SELECT * FROM Treinos` funciona igual. A tabela interna de login do Supabase (`auth.users`) não pode ser renomeada; a tabela `usuarios` é o perfil ligado a ela.
+
+### Colunas comuns
+Toda tabela de usuário tem: `id` (uuid, gerado no cliente), `usuario_id` (dono), `criado_em`, `atualizado_em` (hora do cliente, usada para decidir conflitos), `atualizado_servidor_em` (hora do servidor, preenchida por gatilho e usada como cursor de sincronização) e `excluido_em` (exclusão lógica).
 
 ### Núcleo (etapas 2 e 3)
-- `profiles`: `user_id`, `nome`, `unidade_peso`, `consentimento_em`, `versao_termos`.
-- `exercises`: catálogo. `owner_id` nulo para exercícios do app (leitura para todos) ou preenchido para exercícios do próprio usuário. Campos: `nome`, `grupo_muscular`, `unidade` (kg ou s), `instrucoes`.
-- `workouts`: `nome`, `foco`, `dia_semana` (0 a 6, opcional), `local` (academia ou casa), `ordem`, `arquivado`.
-- `workout_exercises`: `workout_id`, `exercise_id`, `series`, `rep_min`, `rep_max`, `descanso_s`, `essencial` (entra no modo curto), `substituto_id`, `ordem`.
-- `sessions`: `data`, `workout_id`, `modo` (completo, curto, cheia), `concluida_em`.
-- `sets`: `session_id`, `workout_exercise_id`, `numero`, `kg`, `reps`, `feita`.
-- `body_weight`: `data`, `kg`. Único por usuário e dia.
+- `usuarios`: `id` (igual ao id do login), `nome`, `unidade_peso`, `consentimento_em`, `versao_termos`.
+- `exercicios`: catálogo. `dono_id` nulo para exercícios do app (leitura para todos) ou preenchido para exercícios do próprio usuário. Colunas: `nome`, `grupo_muscular`, `unidade` (kg ou s), `instrucoes`.
+- `treinos`: `nome`, `foco`, `dia_semana` (0 a 6, opcional), `local` (academia ou casa), `ordem`, `arquivado`.
+- `treino_exercicios`: `treino_id`, `exercicio_id`, `qtd_series`, `rep_min`, `rep_max`, `descanso_s`, `essencial` (entra no modo curto), `substituto_id`, `ordem`.
+- `sessoes`: `data`, `treino_id`, `modo` (completo, curto, cheia), `concluida_em`.
+- `series_registradas`: `sessao_id`, `treino_exercicio_id`, `numero`, `kg`, `reps`, `feita`.
+- `pesos_corporais`: `data`, `kg`. Único por usuário e dia.
 
 Os treinos atuais (A, B, C, Casa 1 e Casa 2) viram o **modelo inicial copiado para cada usuário novo**, que ele pode editar.
 
 ### Nutrição (etapa 4)
-`foods` (catálogo mais alimentos próprios), `recipes` e `recipe_items`, `nutrition_targets` (metas diárias), `meal_plans` e `meal_plan_items` (cardápio semanal) e `meal_logs` (registro do que foi comido). O detalhamento de colunas desta parte é feito num documento próprio antes da etapa 4, partindo do app de acompanhamento nutricional já existente.
+`alimentos` (catálogo mais alimentos próprios), `receitas` e `receita_itens`, `metas_nutricionais` (metas diárias), `cardapios` e `cardapio_itens` (cardápio semanal) e `refeicoes_registradas` (o que foi comido). O detalhamento das colunas desta parte é feito num documento próprio antes da etapa 4, partindo do app de acompanhamento nutricional já existente.
 
 ### Validação no banco
 Restrições `CHECK` (por exemplo carga entre 0 e 1000 kg, repetições entre 0 e 1000, textos com tamanho máximo), mais limites por usuário (número máximo de treinos, de exercícios próprios e de séries por dia) aplicados por gatilho, para impedir abuso e proteger os 500 MB.
 
 ## 5. Sincronização
 
-- Cada alteração grava no IndexedDB e marca a linha como pendente. Uma fila envia os pendentes (upsert em lotes) e baixa as mudanças com `server_updated_at` maior que o último cursor guardado por tabela.
+- Cada alteração grava no IndexedDB e marca a linha como pendente. Uma fila envia os pendentes (upsert em lotes) e baixa as mudanças com `atualizado_servidor_em` maior que o último cursor guardado por tabela.
 - Disparos: ao abrir o app, ao voltar a conexão, ao voltar para o app, alguns segundos após cada registro e por botão manual. Sem tempo real na versão 1.
-- **Conflitos:** vale a edição mais recente por linha (`updated_at` do cliente). Apagar é só preencher `deleted_at` e segue a mesma regra. O peso da manhã tem uma linha por dia; se dois aparelhos gravarem o mesmo dia, vale o mais recente.
+- **Conflitos:** vale a edição mais recente por linha (`atualizado_em` do cliente). Apagar é só preencher `excluido_em` e segue a mesma regra. O peso da manhã tem uma linha por dia; se dois aparelhos gravarem o mesmo dia, vale o mais recente.
 - **Offline e falhas:** o app inteiro e os dados funcionam sem rede; a fila sobrevive a fechar o app. Falhas têm nova tentativa com espera crescente, sem travar a tela. Um indicador mostra "Sincronizado", "N pendentes" ou "Offline".
 - O primeiro login exige internet. Depois, o app abre offline mesmo com a sessão vencida e só pede novo login quando houver rede.
 - **Primeiro uso com dados locais existentes:** o app pergunta se quer trazer os dados do aparelho para a conta e os envia na primeira sincronização. A importação do arquivo de backup atual também alimenta essa fila.
@@ -64,7 +68,7 @@ Restrições `CHECK` (por exemplo carga entre 0 e 1000 kg, repetições entre 0 
 - Cadastro com e-mail e senha (confirmação por e-mail obrigatória) e login com Google. Recuperação de senha por e-mail.
 - O e-mail embutido do Supabase tem limite baixo de envios e não serve para produção: será configurado um **SMTP próprio** com plano gratuito (candidato: Resend). Os limites atuais do plano gratuito do provedor escolhido devem ser conferidos antes da etapa 2.
 - Captcha gratuito (Cloudflare Turnstile) no cadastro.
-- Regras por linha em todas as tabelas de usuário: leitura e escrita só quando `user_id = auth.uid()`. Catálogo de exercícios e alimentos: leitura para todos os logados, escrita só do dono (linhas próprias) ou de administrador (linhas do app).
+- Regras por linha em todas as tabelas de usuário: leitura e escrita só quando `usuario_id = auth.uid()`. Catálogo de exercícios e alimentos: leitura para todos os logados, escrita só do dono (linhas próprias) ou de administrador (linhas do app).
 - Teste obrigatório de isolamento: dois usuários de teste tentando ler e alterar os dados um do outro precisam falhar.
 
 ## 7. Privacidade (LGPD)

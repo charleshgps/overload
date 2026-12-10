@@ -9,7 +9,7 @@ import {
   bodyWeight, bodyWeightSeries, chooseWorkout, completedDates, doneCount, exerciseName, finishSession,
   lastSets, listExercises, loadStore, logSet, onChange, reopenSession, saveBodyWeight, sessionOn, setMode,
   setsOf, unmarkSet, workoutById, workoutFor, workouts, modeFor, importRows, applyRemoteChanges,
-  setProfileLocale,
+  setProfileLocale, InvalidValueError,
 } from '../../src/store/data';
 import type { Workout } from '../../src/domain/types';
 
@@ -208,10 +208,127 @@ describe('data store', () => {
     expect((await db.dirty('body_weights')).map((r) => r.id).sort()).toEqual([older.id, fresh.id].sort());
   });
 
-  it('setProfileLocale writes the profile row', async () => {
+  const profile = (extra: Record<string, unknown> = {}): AnyRow => ({
+    id: U, display_name: 'Ana', locale: 'pt-BR', weight_unit: 'kg', consent_at: '2026-12-01T10:00:00.000Z',
+    terms_version: '2026-12', created_at: '2026-12-01T10:00:00.000Z', updated_at: '2026-12-01T10:00:00.000Z',
+    deleted_at: null, ...extra,
+  });
+
+  it('setProfileLocale never creates a profile row locally; applies it when the profile arrives', async () => {
+    let calls = 0;
+    const off = onChange(() => calls++);
     await setProfileLocale('es');
-    const p = (await db.dirty('profiles'))[0];
-    expect(p.id).toBe(U);
+    expect(await db.all('profiles')).toHaveLength(0);
+    expect(await db.pendingCount()).toBe(0);
+    expect(calls).toBe(0);
+    await db.applyRemote('profiles', [profile()]);
+    await applyRemoteChanges();
+    off();
+    const [p] = await db.dirty('profiles');
     expect(p.locale).toBe('es');
+    expect(p.consent_at).toBe('2026-12-01T10:00:00.000Z');
+    expect(p.terms_version).toBe('2026-12');
+    expect(p.display_name).toBe('Ana');
+    expect(p.weight_unit).toBe('kg');
+    expect(p.created_at).toBe('2026-12-01T10:00:00.000Z');
+    expect(calls).toBe(1);
+    expect(await db.getMeta('pendingLocale')).toBeNull();
+  });
+
+  it('a pending locale is applied by loadStore when the profile is already downloaded', async () => {
+    await setProfileLocale('en');
+    await db.applyRemote('profiles', [profile()]);
+    await loadStore(db, U);
+    expect((await db.dirty('profiles'))[0].locale).toBe('en');
+  });
+
+  it('setProfileLocale updates only locale and updated_at of an existing profile', async () => {
+    await db.applyRemote('profiles', [profile()]);
+    await applyRemoteChanges();
+    await setProfileLocale('es');
+    const [p] = await db.dirty('profiles');
+    const { _dirty, locale, updated_at, ...rest } = p;
+    const { locale: _l, updated_at: oldAt, ...before } = profile();
+    expect(rest).toEqual(before);
+    expect(locale).toBe('es');
+    expect(updated_at > oldAt).toBe(true);
+  });
+});
+
+describe('validation', () => {
+  const first = () => listExercises(workouts()[0], 'full')[0];
+
+  async function rejects(p: Promise<unknown>): Promise<void> {
+    await expect(p).rejects.toBeInstanceOf(InvalidValueError);
+  }
+
+  it('logSet rejects values the server refuses, without touching memory or IndexedDB', async () => {
+    let calls = 0;
+    const off = onChange(() => calls++);
+    const l = first();
+    await rejects(logSet(MON, l, 0, -1, 8));
+    await rejects(logSet(MON, l, 0, 1000.01, 8));
+    await rejects(logSet(MON, l, 0, Number.NaN, 8));
+    await rejects(logSet(MON, l, 0, 60, -1));
+    await rejects(logSet(MON, l, 0, 60, 1001));
+    await rejects(logSet(MON, l, 0, 60, 8.5));
+    await rejects(logSet(MON, l, 0, 60, Number.NaN));
+    await rejects(logSet(MON, l, -1, 60, 8));
+    await rejects(logSet(MON, l, 20, 60, 8));
+    await rejects(logSet(MON, l, 1.5, 60, 8));
+    off();
+    expect(calls).toBe(0);
+    expect(sessionOn(MON)).toBeNull();
+    expect(await db.pendingCount()).toBe(0);
+  });
+
+  it('logSet accepts the bounds and rounds kg to 2 decimals', async () => {
+    const l = first();
+    await logSet(MON, l, 0, 0, 0);
+    await logSet(MON, l, 19, 1000, 1000);
+    await logSet(MON, l, 1, null, 12);
+    await logSet(MON, l, 2, 62.456, 8);
+    const sets = setsOf(MON, l);
+    expect(sets[0]).toEqual({ kg: 0, reps: 0, done: true });
+    expect(sets[19]).toEqual({ kg: 1000, reps: 1000, done: true });
+    expect(sets[1]).toEqual({ kg: null, reps: 12, done: true });
+    expect(sets[2]?.kg).toBe(62.46);
+    const stored = (await db.all('set_logs')).find((r) => r.set_number === 3)!;
+    expect(stored.kg).toBe(62.46);
+  });
+
+  it('saveBodyWeight rejects zero, negatives, over 1000 and NaN; rounds kg', async () => {
+    for (const kg of [0, -5, 1000.5, Number.NaN, Number.POSITIVE_INFINITY, 0.001]) {
+      await rejects(saveBodyWeight(MON, kg));
+    }
+    expect(bodyWeight(MON)).toBeNull();
+    expect(await db.pendingCount()).toBe(0);
+    await saveBodyWeight(MON, 1000);
+    expect(bodyWeight(MON)).toBe(1000);
+    await saveBodyWeight(MON, 80.123);
+    expect(bodyWeight(MON)).toBe(80.12);
+  });
+
+  it('importRows drops invalid rows and reports them', async () => {
+    const at = '2026-12-01T10:00:00.000Z';
+    const bw = (date: string, kg: number): AnyRow =>
+      ({ id: bodyWeightId(U, date), user_id: U, date, kg, created_at: at, updated_at: at, deleted_at: null });
+    const sid = sessionId(U, MON);
+    const l = first();
+    const set = (n: number, kg: number | null, reps: number | null): AnyRow => ({
+      id: setLogId(sid, l.we.id, l.exercise.id, n), user_id: U, session_id: sid, workout_exercise_id: l.we.id,
+      exercise_id: l.exercise.id, set_number: n, kg, reps, done: true, created_at: at, updated_at: at, deleted_at: null,
+    });
+    const invalid: [string, string][] = [];
+    const taken = await importRows({
+      body_weights: [bw('2026-12-01', 80.555), bw('2026-12-02', 0), bw('2026-12-03', 1001)],
+      set_logs: [set(1, 60, 8), set(2, -1, 8), set(3, 60, 8.5), set(21, 60, 8), set(4, 60, 1001), set(5, null, null)],
+    }, (table, row) => invalid.push([table, row.id]));
+    expect(taken).toBe(3);
+    expect(invalid).toHaveLength(6);
+    expect(invalid.filter(([t]) => t === 'body_weights')).toHaveLength(2);
+    expect(bodyWeight('2026-12-01')).toBe(80.56);
+    expect(bodyWeight('2026-12-02')).toBeNull();
+    expect((await db.dirty('set_logs')).map((r) => r.set_number).sort()).toEqual([1, 5]);
   });
 });

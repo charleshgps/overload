@@ -137,16 +137,37 @@ async function reload(): Promise<void> {
 
 // ---- Loading ----
 
-/** Resets the store to the rows of `localDb` for `uid`. onChange listeners are kept. */
+const PENDING_LOCALE = 'pendingLocale';
+
+/** Applies a locale chosen before the profile row was downloaded, once that row is here. */
+async function applyPendingLocale(): Promise<void> {
+  if (!db) return;
+  const wanted = await db.getMeta<Locale | null>(PENDING_LOCALE);
+  if (!wanted) return;
+  const cur = rows.profiles.get(userId) as ProfileRow | undefined;
+  if (!cur) return;
+  if (cur.locale !== wanted) await write([['profiles', [asRow({ ...cur, locale: wanted, updated_at: nowIso() })]]]);
+  await db.setMeta(PENDING_LOCALE, null);
+}
+
+/**
+ * Resets the store to the rows of `localDb` for `uid`, then applies a pending locale if the
+ * profile is present (that write notifies onChange). onChange listeners are kept.
+ */
 export async function loadStore(localDb: LocalDb, uid: string): Promise<void> {
   db = localDb;
   userId = uid;
   await reload();
+  await applyPendingLocale();
 }
 
-/** Reloads memory from IndexedDB after a download. Does not call onChange (that is for local writes). */
+/**
+ * Reloads memory from IndexedDB after a download. Does not call onChange (that is for local
+ * writes), except through the write of a pending locale once the profile has arrived.
+ */
 export async function applyRemoteChanges(): Promise<void> {
   await reload();
+  await applyPendingLocale();
 }
 
 export function onChange(fn: () => void): () => void {
@@ -287,7 +308,54 @@ function sessionRow(date: IsoDate, patch: Partial<SessionRow>): SessionRow {
 
 const asRow = (r: object): AnyRow => r as AnyRow;
 
-export async function saveBodyWeight(date: IsoDate, kg: number): Promise<void> {
+/** A value the server would refuse (its check constraints); nothing was written. */
+export class InvalidValueError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidValueError';
+  }
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+// The checks of supabase/migrations/0001_core.sql. Each returns the value to store, or null if invalid.
+/** set_logs.kg: null or 0..1000, rounded to 2 decimals (numeric(6,2)). */
+function setKg(kg: unknown): { ok: true; v: number | null } | { ok: false } {
+  if (kg === null) return { ok: true, v: null };
+  if (typeof kg !== 'number' || !Number.isFinite(kg)) return { ok: false };
+  const v = round2(kg);
+  return v >= 0 && v <= 1000 ? { ok: true, v } : { ok: false };
+}
+/** set_logs.reps: an integer 0..1000 (null allowed only in imported rows). */
+const validReps = (reps: unknown): reps is number =>
+  typeof reps === 'number' && Number.isInteger(reps) && reps >= 0 && reps <= 1000;
+/** set_logs.set_number: an integer 1..20. */
+const validSetNumber = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 20;
+/** body_weights.kg: more than 0 and at most 1000, rounded to 2 decimals. */
+function weightKg(kg: unknown): number | null {
+  if (typeof kg !== 'number' || !Number.isFinite(kg)) return null;
+  const v = round2(kg);
+  return v > 0 && v <= 1000 ? v : null;
+}
+
+/** An imported row made storable (kg rounded), or null when the server would refuse it. */
+function cleanImported(table: TableName, r: AnyRow): AnyRow | null {
+  if (table === 'body_weights') {
+    const kg = weightKg(r.kg);
+    return kg === null ? null : { ...r, kg };
+  }
+  if (table === 'set_logs') {
+    const kg = setKg(r.kg);
+    if (!kg.ok || !validSetNumber(r.set_number) || (r.reps !== null && !validReps(r.reps))) return null;
+    return { ...r, kg: kg.v };
+  }
+  return r;
+}
+
+/** Throws InvalidValueError (nothing written) unless 0 < kg <= 1000; stores kg rounded to 2 decimals. */
+export async function saveBodyWeight(date: IsoDate, weight: number): Promise<void> {
+  const kg = weightKg(weight);
+  if (kg === null) throw new InvalidValueError(`body weight out of range: ${weight}`);
   const now = nowIso();
   const cur = weightByDate.get(date);
   const row: BodyWeightRow = {
@@ -305,7 +373,16 @@ export async function setMode(date: IsoDate, mode: Mode): Promise<void> {
   await write([['sessions', [asRow(sessionRow(date, { mode }))]]]);
 }
 
-export async function logSet(date: IsoDate, l: Listed, index: number, kg: number | null, reps: number): Promise<void> {
+/**
+ * Throws InvalidValueError (nothing written) unless index is an integer 0..19, kg is null or
+ * 0..1000 and reps an integer 0..1000. kg is stored rounded to 2 decimals.
+ */
+export async function logSet(date: IsoDate, l: Listed, index: number, weight: number | null, reps: number): Promise<void> {
+  if (!validSetNumber(index + 1)) throw new InvalidValueError(`set index out of range: ${index}`);
+  const k = setKg(weight);
+  if (!k.ok) throw new InvalidValueError(`kg out of range: ${weight}`);
+  if (!validReps(reps)) throw new InvalidValueError(`reps must be an integer 0..1000: ${reps}`);
+  const kg = k.v;
   const changes: [TableName, AnyRow[]][] = [];
   let s = liveSessionRow(date);
   if (!s) {
@@ -341,28 +418,43 @@ export async function reopenSession(date: IsoDate): Promise<void> {
   await write([['sessions', [asRow(sessionRow(date, { completed_at: null }))]]]);
 }
 
-/** Writes the profile's locale; creates the profile row (id = user id) with defaults when missing. */
+/**
+ * Writes the profile's locale, changing only locale and updated_at. Never creates a profile row:
+ * the push is a whole-row upsert and would erase the server's consent record. With no profile
+ * yet, the locale is kept in meta (`pendingLocale`) and written when the profile arrives
+ * (loadStore / applyRemoteChanges); that case does not call onChange.
+ */
 export async function setProfileLocale(locale: Locale): Promise<void> {
-  const now = nowIso();
+  if (!db) throw new Error('store not loaded');
   const cur = rows.profiles.get(userId) as ProfileRow | undefined;
-  const row: ProfileRow = cur
-    ? { ...cur, locale, updated_at: now }
-    : {
-      id: userId, display_name: null, locale, weight_unit: 'kg', consent_at: null, terms_version: null,
-      created_at: now, updated_at: now, deleted_at: null,
-    };
-  await write([['profiles', [asRow(row)]]]);
+  if (!cur) {
+    await db.setMeta(PENDING_LOCALE, locale);
+    return;
+  }
+  await db.setMeta(PENDING_LOCALE, null);
+  await write([['profiles', [asRow({ ...cur, locale, updated_at: nowIso() })]]]);
 }
 
 /**
  * Imports rows (e.g. from a legacy backup): a row replaces the stored one only when it is newer,
  * as applyRemote does, but is stored as pending so it gets pushed. Returns how many rows were taken.
+ * Rows the server would refuse (set_logs and body_weights out of range) are dropped, not counted,
+ * and reported one by one to `onInvalid`; kg of the rows kept is rounded to 2 decimals.
  */
-export async function importRows(input: Partial<Record<TableName, AnyRow[]>>): Promise<number> {
+export async function importRows(
+  input: Partial<Record<TableName, AnyRow[]>>,
+  onInvalid?: (table: TableName, row: AnyRow) => void,
+): Promise<number> {
   const changes: [TableName, AnyRow[]][] = [];
   let count = 0;
   for (const table of TABLES) {
-    const taken = (input[table] ?? []).map(strip).filter((r) => {
+    const valid: AnyRow[] = [];
+    for (const raw of input[table] ?? []) {
+      const r = cleanImported(table, strip(raw));
+      if (r) valid.push(r);
+      else onInvalid?.(table, raw);
+    }
+    const taken = valid.filter((r) => {
       const cur = rows[table].get(r.id);
       if (!cur) return true;
       const a = Date.parse(r.updated_at);

@@ -1,6 +1,6 @@
 import type { WorkoutId } from '../../domain/types';
 import { WORKOUTS, workoutFocus, workoutName } from '../../domain/workouts';
-import { LOCALES, getLocale, t } from '../../i18n';
+import { LOCALES, getLocale, t, tp } from '../../i18n';
 import { parseStoredDate, toIso } from '../../lib/dates';
 import { esc } from '../../lib/html';
 import { S, persist } from '../../state';
@@ -99,7 +99,7 @@ export function importFile(input: HTMLInputElement, after: () => void): void {
       S.days = mergeDays(S.days, incoming);
       persist();
     }
-    toast(t('plano.imported', { n }));
+    toast(tp('plano.imported', n));
     after();
   };
   r.readAsText(file);

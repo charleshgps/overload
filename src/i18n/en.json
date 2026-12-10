@@ -149,7 +149,6 @@
   "plano.import": "Import backup",
   "plano.logout": "Log out",
   "plano.exported": "Backup exported",
-  "plano.imported": "{n} days imported",
   "plano.invalidFile": "Invalid file",
   "login.subtitle.new": "Create your access. It stays on this iPhone only.",
   "login.subtitle.in": "Sign in to continue.",
@@ -169,5 +168,8 @@
   "login.err.wrong": "Wrong username or password.",
   "login.err.wait": "Too many attempts. Wait a few seconds.",
   "login.err.crypto": "This browser cannot create the password securely. Open the app from its https address.",
-  "login.err.storage": "This browser is not saving your data."
+  "login.err.storage": "This browser is not saving your data.",
+  "plano.imported.zero": "No days imported",
+  "plano.imported.one": "{n} day imported",
+  "plano.imported.other": "{n} days imported"
 }

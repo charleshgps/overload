@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import ptBR from '../../src/i18n/pt-BR.json';
 import en from '../../src/i18n/en.json';
 import es from '../../src/i18n/es.json';
-import { detectLocale, setLocale, getLocale, t, initLocale } from '../../src/i18n';
+import { detectLocale, setLocale, getLocale, t, tp, initLocale } from '../../src/i18n';
 
 describe('catalogs', () => {
   it('have exactly the same keys in all three languages', () => {
@@ -79,5 +79,28 @@ describe('no hardcoded Portuguese in source', () => {
         });
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('first launch', () => {
+  it('uses the browser language without saving it', () => {
+    localStorage.clear();
+    initLocale();
+    expect(getLocale()).toBe('en'); // jsdom reports en-US
+    expect(localStorage.getItem('overload-locale')).toBeNull();
+  });
+});
+
+describe('tp() plurals', () => {
+  beforeEach(() => setLocale('pt-BR'));
+  it('picks the plural form for the language', () => {
+    expect(tp('plano.imported', 0)).toBe('Nenhum dia importado');
+    expect(tp('plano.imported', 1)).toBe('1 dia importado');
+    expect(tp('plano.imported', 3)).toBe('3 dias importados');
+    setLocale('en');
+    expect(tp('plano.imported', 1)).toBe('1 day imported');
+    expect(tp('plano.imported', 2)).toBe('2 days imported');
+    setLocale('es');
+    expect(tp('plano.imported', 1)).toBe('1 día importado');
   });
 });

@@ -44,10 +44,14 @@ function beep(): void {
 
 const remaining = (): number => Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
 
-function drawTimer(): void {
-  const l = remaining();
+function paintLeft(l: number): void {
   const left = el('tleft');
   if (left) left.textContent = l ? `${Math.floor(l / 60)}:${String(l % 60).padStart(2, '0')}` : t('timer.next');
+}
+
+function drawTimer(): void {
+  const l = remaining();
+  paintLeft(l);
   if (l) return;
   if (tick != null) clearInterval(tick);
   tick = null;
@@ -114,6 +118,7 @@ export function initTimer(): void {
   if (label) label.textContent = t('timer.rest');
   if (add) add.textContent = t('timer.add30');
   if (stop) stop.textContent = t('timer.skip');
+  if (!el('timer')?.hidden) paintLeft(remaining());
   if (listening) return;
   listening = true;
   document.addEventListener('visibilitychange', () => {

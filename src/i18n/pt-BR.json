@@ -149,7 +149,6 @@
   "plano.import": "Importar backup",
   "plano.logout": "Sair",
   "plano.exported": "Backup exportado",
-  "plano.imported": "{n} dias importados",
   "plano.invalidFile": "Arquivo inválido",
   "login.subtitle.new": "Crie seu acesso. Ele fica só neste iPhone.",
   "login.subtitle.in": "Entre para continuar.",
@@ -169,5 +168,8 @@
   "login.err.wrong": "Usuário ou senha incorretos.",
   "login.err.wait": "Muitas tentativas. Aguarde alguns segundos.",
   "login.err.crypto": "Este navegador não permite criar a senha com segurança. Abra o app pelo endereço https.",
-  "login.err.storage": "Este navegador não está guardando os dados."
+  "login.err.storage": "Este navegador não está guardando os dados.",
+  "plano.imported.zero": "Nenhum dia importado",
+  "plano.imported.one": "{n} dia importado",
+  "plano.imported.other": "{n} dias importados"
 }

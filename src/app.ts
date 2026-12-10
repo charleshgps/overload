@@ -27,7 +27,7 @@ export function render(): void {
   if (!app || !nav) return;
   const y = window.scrollY;
   const cur = TABS.find(([k]) => k === S.tab) ?? TABS[0];
-  app.innerHTML = `<div class="warn" id="msg" ${S.msg ? '' : 'hidden'}>${esc(S.msg)}</div>${cur[1]()}`;
+  app.innerHTML = `<div class="warn" id="msg" ${S.msg ? '' : 'hidden'}>${S.msg ? esc(t(S.msg)) : ''}</div>${cur[1]()}`;
   nav.setAttribute('aria-label', t('nav.label'));
   nav.innerHTML = TABS.map(
     ([k]) =>

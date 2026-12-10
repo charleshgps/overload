@@ -1,5 +1,4 @@
 import type { DayRecord, Days } from './domain/types';
-import { t } from './i18n';
 import { toIso, type IsoDate } from './lib/dates';
 import { saveDays, updateDay } from './store/days';
 
@@ -12,7 +11,7 @@ export interface AppState {
   date: IsoDate;
   tab: 'treino' | 'evol' | 'plano';
   ready: boolean;
-  msg: string;
+  msg: string; // catalog key of the warning shown above the screen, or ''
   editPeso: boolean;
 }
 
@@ -31,7 +30,7 @@ export const S: AppState = {
 
 /** Writes the current days to storage; shows the storage warning when the browser refuses. */
 export function persist(): void {
-  if (!saveDays(S.days)) S.msg = t('common.storageError');
+  if (!saveDays(S.days)) S.msg = 'common.storageError';
 }
 
 /** Changes one day (on a copy) and persists. */

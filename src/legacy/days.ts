@@ -8,7 +8,7 @@ import type {
   AnyRow, BodyWeightRow, ExerciseRow, SessionRow, SetLogRow, TableName, WorkoutExerciseRow, WorkoutRow,
 } from '../db/rows';
 import { parseNum } from '../lib/numbers';
-import { isIsoDate, weekdayOf, type IsoDate } from '../lib/dates';
+import { isCalendarDate, isIsoDate, weekdayOf, type IsoDate } from '../lib/dates';
 
 export const STORAGE_KEY = 'treino-roxo';
 
@@ -123,13 +123,25 @@ export function legacyToRows(
   let unmapped = 0;
 
   for (const date of Object.keys(days).sort()) {
-    if (!isIsoDate(date)) continue;
     const day = days[date];
     if (!day) continue;
+    // Postgres rejects an impossible date (2026-02-31) and would fail the whole push batch:
+    // drop the day and report its weight and each non-empty set as unmapped.
+    if (!isCalendarDate(date)) {
+      if (day.peso != null) unmapped++;
+      for (const list of Object.values(day.sets ?? {})) {
+        if (Array.isArray(list)) unmapped += list.filter((s) => !isEmptySet(s)).length;
+      }
+      continue;
+    }
 
-    const kg = inRange(day.peso, 1000, 2);
-    if (kg != null && kg > 0) {
-      bodyWeights.push({ id: bodyWeightId(userId, date), user_id: userId, date, kg, ...stamps });
+    if (day.peso != null) {
+      const kg = inRange(day.peso, 1000, 2);
+      if (kg != null && kg > 0) {
+        bodyWeights.push({ id: bodyWeightId(userId, date), user_id: userId, date, kg, ...stamps });
+      } else {
+        unmapped++; // body_weights.kg must be > 0 and <= 1000
+      }
     }
 
     if (day.wid === undefined && day.mode === undefined && day.sets === undefined && day.fin === undefined) continue;

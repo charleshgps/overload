@@ -103,6 +103,26 @@ describe('legacyToRows', () => {
     expect(out?.rows.sessions).toHaveLength(2);
   });
 
+  it('drops impossible dates and counts their records as unmapped', () => {
+    const days = {
+      '2026-02-31': { wid: 'A', peso: 99, sets: { sup: [{ kg: 60, r: 8, ok: true }, {}] } },
+      '2026-13-45': { peso: 98, sets: { sup: [{ kg: 60, r: 8, ok: true }] } },
+      '2026-12-07': { wid: 'A', peso: 97, sets: { sup: [{ kg: 60, r: 8, ok: true }] } },
+    } as unknown as LegacyDays;
+    const { rows, unmapped } = legacyToRows(days, ctx, NOW);
+    expect(unmapped).toBe(4); // per bad day: the weight and each non-empty set
+    expect(rows.sessions?.map((s) => s.date)).toEqual(['2026-12-07']);
+    expect(rows.body_weights?.map((b) => b.date)).toEqual(['2026-12-07']);
+    expect(logsOf(rows).map((l) => l.session_id)).toEqual([sessionId(U, '2026-12-07')]);
+  });
+
+  it('counts body weights out of range as unmapped', () => {
+    const days = { '2026-12-07': { peso: 0 }, '2026-12-08': { peso: 1200 }, '2026-12-09': { peso: null } } as unknown as LegacyDays;
+    const { rows, unmapped } = legacyToRows(days, ctx, NOW);
+    expect(unmapped).toBe(2);
+    expect(rows.body_weights).toEqual([]);
+  });
+
   it('skips empty positions and days with only a weight', () => {
     const days = {
       '2026-12-07': { wid: 'A', sets: { sup: [{}, { kg: 60, r: 8, ok: true }, null] } },

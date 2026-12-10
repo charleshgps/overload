@@ -253,3 +253,152 @@ describe('core schema', () => {
     await asUser(db, A, (tx) => insertWorkout(tx, uuid('70', 31), A));
   });
 });
+
+/** Superuser setup with triggers off, so bulk rows don't pay for per-row limit checks. */
+const bulk = (sql: string, params: unknown[] = []) =>
+  db.transaction(async (tx) => {
+    await tx.exec('set local session_replication_role = replica');
+    await tx.query(sql, params);
+  });
+
+/** A's workout W1, catalog exercise E1, workout exercise WE1 and session S1. */
+async function seedHistory() {
+  await db.query(`insert into exercises (id, owner_id, slug) values ($1, null, 'bench')`, [E1]);
+  await db.query(`insert into workouts (id, user_id, name) values ($1, $2, 'A')`, [W1, A]);
+  await db.query(
+    `insert into workout_exercises (id, user_id, workout_id, exercise_id, sets_count, rep_min, rep_max, rest_s)
+     values ($1, $2, $3, $4, 3, 8, 12, 90)`,
+    [WE1, A, W1, E1],
+  );
+  await db.query(`insert into sessions (id, user_id, date, workout_id) values ($1, $2, '2026-12-07', $3)`, [S1, A, W1]);
+}
+
+describe('storage limits and history', () => {
+  it('limits: reviving a deleted row over the live cap is refused', async () => {
+    await bulk(`insert into workouts (user_id, name) select $1, 'w' || g from generate_series(1, 30) g`, [A]);
+    await bulk(`insert into workouts (id, user_id, name, deleted_at) values ($1, $2, 'old', now())`, [W1, A]);
+    await expect(
+      asUser(db, A, (tx) => tx.query(`update workouts set deleted_at = null, updated_at = now() where id = $1`, [W1])),
+    ).rejects.toThrow('limit reached: workouts');
+    // Same through the sync upsert path.
+    await expect(
+      asUser(db, A, (tx) =>
+        tx.query(
+          `insert into workouts (id, user_id, name, updated_at, deleted_at) values ($1, $2, 'old', now(), null)
+           on conflict (id) do update set deleted_at = excluded.deleted_at, updated_at = excluded.updated_at`,
+          [W1, A],
+        ),
+      ),
+    ).rejects.toThrow('limit reached: workouts');
+  });
+
+  it('limits: 4001st session and body weight are refused', async () => {
+    await bulk(
+      `insert into sessions (user_id, date) select $1, date '2000-01-01' + g from generate_series(1, 4000) g`,
+      [A],
+    );
+    await bulk(
+      `insert into body_weights (user_id, date, kg) select $1, date '2000-01-01' + g, 80 from generate_series(1, 4000) g`,
+      [A],
+    );
+    await expect(
+      asUser(db, A, (tx) =>
+        tx.query(`insert into sessions (id, user_id, date, updated_at) values ($1, $2, '2026-12-07', now())`, [S1, A]),
+      ),
+    ).rejects.toThrow('limit reached: sessions');
+    await expect(asUser(db, A, (tx) => insertWeight(tx, W1, A, '2026-12-07', 80))).rejects.toThrow(
+      'limit reached: body_weights',
+    );
+  });
+
+  it('limits: an insert and soft-delete loop on workouts stops at 300 rows in total', async () => {
+    await bulk(
+      `insert into workouts (user_id, name, deleted_at) select $1, 'w' || g, now() from generate_series(1, 300) g`,
+      [A],
+    );
+    await expect(asUser(db, A, (tx) => insertWorkout(tx, W1, A))).rejects.toThrow('limit reached: workouts');
+  });
+
+  it('limits: the 201st set of a session is refused even when some are deleted', async () => {
+    await seedHistory();
+    await bulk(
+      `insert into exercises (owner_id, slug) select null, 'x' || g from generate_series(1, 11) g`,
+    );
+    // 10 extra exercises x 20 sets = 200 rows, half of them soft-deleted.
+    await bulk(
+      `insert into set_logs (user_id, session_id, workout_exercise_id, exercise_id, set_number, deleted_at)
+       select $1, $2, $3, e.id, n, case when n % 2 = 0 then now() end
+       from (select id from exercises where slug like 'x%' order by slug limit 10) e, generate_series(1, 20) n`,
+      [A, S1, WE1],
+    );
+    await expect(
+      asUser(db, A, (tx) =>
+        tx.query(
+          `insert into set_logs (user_id, session_id, workout_exercise_id, exercise_id, set_number, updated_at)
+           values ($1, $2, $3, $4, 1, now())`,
+          [A, S1, WE1, E1],
+        ),
+      ),
+    ).rejects.toThrow('limit reached: set_logs');
+  });
+
+  it('check_same_owner: a set log pointing to another user session is refused', async () => {
+    await seedHistory();
+    await asUser(db, B, (tx) => insertWorkout(tx, W2, B));
+    const ownWe = uuid('50', 2);
+    await asUser(db, B, (tx) =>
+      tx.query(
+        `insert into workout_exercises (id, user_id, workout_id, exercise_id, sets_count, rep_min, rep_max, rest_s, updated_at)
+         values ($1, $2, $3, $4, 3, 8, 12, 90, now())`,
+        [ownWe, B, W2, E1],
+      ),
+    );
+    await expect(
+      asUser(db, B, (tx) =>
+        tx.query(
+          `insert into set_logs (user_id, session_id, workout_exercise_id, exercise_id, set_number, updated_at)
+           values ($1, $2, $3, $4, 1, now())`,
+          [B, S1, ownWe, E1],
+        ),
+      ),
+    ).rejects.toThrow('foreign row of another user');
+  });
+
+  it('history: hard-deleting a referenced exercise or workout fails', async () => {
+    await seedHistory();
+    await db.query(
+      `insert into set_logs (user_id, session_id, workout_exercise_id, exercise_id, set_number) values ($1, $2, $3, $4, 1)`,
+      [A, S1, WE1, E1],
+    );
+    await expect(db.query('delete from exercises where id = $1', [E1])).rejects.toThrow(/foreign key/);
+    await expect(db.query('delete from workouts where id = $1', [W1])).rejects.toThrow(/foreign key/);
+    await expect(db.query('delete from sessions where id = $1', [S1])).rejects.toThrow(/foreign key/);
+    expect((await db.query('select id from set_logs')).rows).toHaveLength(1);
+  });
+
+  it('history: deleting the account removes all of its rows', async () => {
+    await seedHistory();
+    await db.query(
+      `insert into set_logs (user_id, session_id, workout_exercise_id, exercise_id, set_number) values ($1, $2, $3, $4, 1)`,
+      [A, S1, WE1, E1],
+    );
+    await db.query(`insert into exercises (owner_id, name) values ($1, 'Remada')`, [A]);
+    await db.query('delete from auth.users where id = $1', [A]);
+    for (const t of ['workouts', 'workout_exercises', 'sessions', 'set_logs']) {
+      expect((await db.query(`select id from ${t}`)).rows).toHaveLength(0);
+    }
+    expect((await db.query('select id from exercises')).rows).toEqual([{ id: E1 }]);
+  });
+
+  it('updated_at more than a day ahead is refused', async () => {
+    await expect(
+      asUser(db, A, (tx) => insertWeight(tx, W1, A, '2026-12-07', 80, `now() + interval '2 days'`)),
+    ).rejects.toThrow('updated_at in the future');
+    await asUser(db, A, (tx) => insertWeight(tx, W1, A, '2026-12-07', 80, `now() + interval '1 hour'`));
+    await expect(
+      asUser(db, A, (tx) =>
+        tx.query(`update body_weights set kg = 81, updated_at = now() + interval '2 days' where id = $1`, [W1]),
+      ),
+    ).rejects.toThrow('updated_at in the future');
+  });
+});

@@ -70,14 +70,14 @@ create index workouts_user_id_idx on public.workouts (user_id);
 create table public.workout_exercises (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  workout_id uuid not null references public.workouts (id) on delete cascade,
-  exercise_id uuid not null references public.exercises (id) on delete cascade,
+  workout_id uuid not null references public.workouts (id) on delete restrict,
+  exercise_id uuid not null references public.exercises (id) on delete restrict,
   sets_count smallint not null check (sets_count between 1 and 20),
   rep_min smallint not null,
   rep_max smallint not null,
   rest_s integer not null check (rest_s between 0 and 3600),
   is_core boolean not null default false,
-  substitute_id uuid references public.exercises (id) on delete set null,
+  substitute_id uuid references public.exercises (id) on delete restrict,
   position integer not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -92,7 +92,7 @@ create table public.sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
   date date not null,
-  workout_id uuid references public.workouts (id) on delete cascade,
+  workout_id uuid references public.workouts (id) on delete restrict,
   mode text not null default 'full' check (mode in ('full', 'short', 'alt')),
   completed_at timestamptz,
   created_at timestamptz not null default now(),
@@ -105,9 +105,9 @@ create table public.sessions (
 create table public.set_logs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  session_id uuid not null references public.sessions (id) on delete cascade,
-  workout_exercise_id uuid not null references public.workout_exercises (id) on delete cascade,
-  exercise_id uuid not null references public.exercises (id) on delete cascade, -- the exercise actually done
+  session_id uuid not null references public.sessions (id) on delete restrict,
+  workout_exercise_id uuid not null references public.workout_exercises (id) on delete restrict,
+  exercise_id uuid not null references public.exercises (id) on delete restrict, -- the exercise actually done
   set_number smallint not null check (set_number between 1 and 20),
   kg numeric(6, 2) check (kg between 0 and 1000),
   reps integer check (reps between 0 and 1000),
@@ -146,12 +146,17 @@ create index body_weights_sync_idx on public.body_weights (server_updated_at, id
 -- Trigger functions
 -- ---------------------------------------------------------------------------
 
--- Stamps the server clock on every write and forbids moving a row to another owner.
+-- Stamps the server clock on every write, forbids moving a row to another owner and
+-- refuses a client clock far in the future (it would win every later conflict).
+-- Not a CHECK constraint: now() is not immutable.
 create function public.set_server_updated_at() returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
+  if new.updated_at > clock_timestamp() + interval '1 day' then
+    raise exception 'updated_at in the future';
+  end if;
   if tg_op = 'UPDATE' then
     if to_jsonb(new) ->> 'user_id' is distinct from to_jsonb(old) ->> 'user_id' then
       raise exception 'user_id cannot be changed';
@@ -233,44 +238,72 @@ begin
 end;
 $$;
 
--- Per-user caps, counting only live rows. An insert that will become an update
--- (on conflict (id) do update, the sync upsert) is not a new row and is let through.
+-- Storage caps. live_cap counts rows without deleted_at; total_cap counts soft-deleted
+-- rows too, so an insert and soft-delete loop cannot grow a table forever.
+-- Checked when a row is created, revived (deleted_at cleared) or moved to another scope.
+-- An insert that will become an update (on conflict (id) do update, the sync upsert)
+-- is let through here; its update half is checked as an update.
 create function public.enforce_limits() returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  live integer;
+  scope_col text;
+  live_cap integer;
+  total_cap integer;
+  scope_val uuid;
+  existing boolean;
+  moved boolean;
+  check_live boolean;
+  check_total boolean;
+  n integer;
 begin
-  if tg_table_name = 'workouts' then
-    if exists (select 1 from public.workouts where id = new.id) then
+  case tg_table_name
+    when 'workouts' then scope_col := 'user_id'; live_cap := 30; total_cap := 300;
+    when 'exercises' then scope_col := 'owner_id'; live_cap := 300; total_cap := 1000;
+    when 'sessions' then scope_col := 'user_id'; live_cap := 4000; total_cap := null;
+    when 'body_weights' then scope_col := 'user_id'; live_cap := 4000; total_cap := null;
+    when 'set_logs' then scope_col := 'session_id'; live_cap := null; total_cap := 200;
+  end case;
+
+  scope_val := (to_jsonb(new) ->> scope_col)::uuid;
+  if scope_val is null then
+    return new; -- app catalog exercise
+  end if;
+
+  if tg_op = 'INSERT' then
+    execute format('select exists (select 1 from public.%I where id = $1)', tg_table_name)
+      into existing using new.id;
+    if existing then
       return new;
     end if;
-    select count(*) into live from public.workouts
-      where user_id = new.user_id and deleted_at is null;
-    if live >= 30 then
-      raise exception 'limit reached: workouts';
-    end if;
-  elsif tg_table_name = 'exercises' then
-    if new.owner_id is null or exists (select 1 from public.exercises where id = new.id) then
-      return new;
-    end if;
-    select count(*) into live from public.exercises
-      where owner_id = new.owner_id and deleted_at is null;
-    if live >= 300 then
-      raise exception 'limit reached: exercises';
-    end if;
-  elsif tg_table_name = 'set_logs' then
-    if exists (select 1 from public.set_logs where id = new.id) then
-      return new;
-    end if;
-    select count(*) into live from public.set_logs
-      where session_id = new.session_id and deleted_at is null;
-    if live >= 200 then
-      raise exception 'limit reached: set_logs';
+    check_live := new.deleted_at is null;
+    check_total := true;
+  else
+    moved := scope_val is distinct from (to_jsonb(old) ->> scope_col)::uuid;
+    check_live := new.deleted_at is null and (old.deleted_at is not null or moved);
+    check_total := moved;
+  end if;
+
+  if check_live and live_cap is not null then
+    execute format(
+      'select count(*) from public.%I where %I = $1 and deleted_at is null and id <> $2',
+      tg_table_name, scope_col) into n using scope_val, new.id;
+    if n >= live_cap then
+      raise exception 'limit reached: %', tg_table_name;
     end if;
   end if;
+
+  if check_total and total_cap is not null then
+    execute format(
+      'select count(*) from public.%I where %I = $1 and id <> $2',
+      tg_table_name, scope_col) into n using scope_val, new.id;
+    if n >= total_cap then
+      raise exception 'limit reached: %', tg_table_name;
+    end if;
+  end if;
+
   return new;
 end;
 $$;
@@ -302,9 +335,9 @@ begin
          for each row execute function public.check_same_owner()', t);
   end loop;
 
-  foreach t in array array['workouts', 'exercises', 'set_logs'] loop
+  foreach t in array array['workouts', 'exercises', 'sessions', 'set_logs', 'body_weights'] loop
     execute format(
-      'create trigger t30_enforce_limits before insert on public.%I
+      'create trigger t30_enforce_limits before insert or update on public.%I
          for each row execute function public.enforce_limits()', t);
   end loop;
 end;

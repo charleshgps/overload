@@ -12,10 +12,6 @@ export interface ExerciseDef {
   hasAlt: boolean;
   unit: Unit;
 }
-export interface ListedExercise extends ExerciseDef {
-  key: string;
-  nameKey: string;
-}
 export interface WorkoutDef {
   id: WorkoutId;
   location: 'gym' | 'home';
@@ -67,19 +63,11 @@ export const WORKOUTS: Record<WorkoutId, WorkoutDef> = {
 
 export const WEEKDAY_WORKOUT: Record<number, WorkoutId> = { 1: 'A', 2: 'H1', 3: 'B', 4: 'H2', 5: 'C' };
 
-export function listExercises(id: WorkoutId, mode: Mode): ListedExercise[] {
-  let list: ListedExercise[] = WORKOUTS[id].exercises.map((e) => ({ ...e, key: e.id, nameKey: `ex.${e.id}` }));
-  if (mode === 'short') list = list.filter((e) => e.core).map((e) => ({ ...e, sets: Math.min(e.sets, 3) }));
-  if (mode === 'alt') list = list.map((e) => (e.hasAlt ? { ...e, key: `${e.id}_a`, nameKey: `ex.${e.id}.alt` } : e));
-  return list;
-}
-
 export function normalizeMode(raw: unknown): Mode {
   if (raw === 'curto' || raw === 'short') return 'short';
   if (raw === 'cheia' || raw === 'alt') return 'alt';
   return 'full';
 }
 
-export const exerciseName = (e: ListedExercise): string => t(e.nameKey);
 export const workoutName = (id: WorkoutId): string => t(`workout.${id}.name`);
 export const workoutFocus = (id: WorkoutId): string => t(`workout.${id}.focus`);

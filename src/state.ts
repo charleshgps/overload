@@ -3,11 +3,11 @@ import { toIso, type IsoDate } from './lib/dates';
 import { saveDays, updateDay } from './store/days';
 
 export interface AppState {
-  openEx: string | null;
-  curSet: Record<string, number>;
-  draft: Record<string, { kg: number | null; r: number | null }>;
+  openEx: string | null; // Listed.key of the open exercise card
+  curSet: Record<string, number>; // Listed.key -> set index picked by the user
+  draft: Record<string, { kg: number | null; r: number | null }>; // `${Listed.key}:${index}` -> typed values
   sig: string;
-  days: Days;
+  days: Days; // stage 1 records, still read by Evolucao and Plano until they move to the store
   date: IsoDate;
   tab: 'treino' | 'evol' | 'plano';
   ready: boolean;

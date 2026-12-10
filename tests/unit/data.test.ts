@@ -9,7 +9,7 @@ import {
   bodyWeight, bodyWeightSeries, chooseWorkout, completedDates, doneCount, exerciseName, finishSession,
   lastSets, listExercises, loadStore, logSet, onChange, reopenSession, saveBodyWeight, sessionOn, setMode,
   setsOf, unmarkSet, workoutById, workoutFor, workouts, modeFor, importRows, applyRemoteChanges,
-  setProfileLocale, InvalidValueError,
+  setProfileLocale, InvalidValueError, bestKgBefore,
 } from '../../src/store/data';
 import type { Workout } from '../../src/domain/types';
 
@@ -97,6 +97,24 @@ describe('data store', () => {
     expect(last?.date).toBe('2026-11-30');
     expect(last?.sets).toEqual([{ kg: 60, reps: 8, done: true }, { kg: 62.5, reps: 6, done: true }]);
     expect(lastSets(supC.exercise.id, '2026-11-30')).toBeNull();
+  });
+
+  it('bestKgBefore is the heaviest done set of the exercise before a day', async () => {
+    const supA = listExercises(byName('Treino A'), 'full')[0];
+    expect(bestKgBefore(supA.exercise.id, MON)).toBeNull();
+    await logSet('2026-11-23', supA, 0, 70, 5);
+    await unmarkSet('2026-11-23', supA, 0);
+    expect(bestKgBefore(supA.exercise.id, MON)).toBeNull();
+    await logSet('2026-11-30', supA, 0, 60, 8);
+    await logSet('2026-11-30', supA, 1, 62.5, 6);
+    await chooseWorkout('2026-12-02', byName('Treino C').id);
+    await logSet('2026-12-02', listExercises(workoutFor('2026-12-02')!, 'full')[0], 0, 65, 6);
+    await logSet(MON, supA, 0, 80, 5);
+    expect(bestKgBefore(supA.exercise.id, '2026-12-02')).toBe(62.5);
+    expect(bestKgBefore(supA.exercise.id, MON)).toBe(65);
+    const bw = listExercises(byName('Casa 1'), 'full')[0];
+    await logSet('2026-12-01', bw, 0, null, 10);
+    expect(bestKgBefore(bw.exercise.id, MON)).toBe(0);
   });
 
   it('body weight is one row per day', async () => {

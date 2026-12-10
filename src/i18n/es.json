@@ -62,6 +62,7 @@
   "ex.c_inf": "Elevación de piernas",
   "nav.label": "Menú principal",
   "common.storageError": "Este navegador no está guardando los datos.",
+  "treino.setInvalid": "Valor fuera de lo permitido. Revisa la carga y las repeticiones.",
   "common.exercise": "Ejercicio",
   "timer.rest": "Descanso",
   "timer.add30": "+30 s",

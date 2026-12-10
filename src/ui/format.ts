@@ -1,7 +1,7 @@
 import { getLocale } from '../i18n';
 import { fromIso, type IsoDate } from '../lib/dates';
 import { formatNum } from '../lib/numbers';
-import type { LegacySetLog as SetLog } from '../domain/types';
+import type { SetLog } from '../domain/types';
 
 export const fmt = (v: number | null, digits = 0): string => formatNum(v, getLocale(), digits);
 
@@ -9,7 +9,13 @@ export const fmt = (v: number | null, digits = 0): string => formatNum(v, getLoc
 export const fmtKg = (v: number): string => fmt(v, v % 1 ? 1 : 0);
 
 /** "60×8", or "8" when the set has no load. */
-export const fmtSet = (z: SetLog): string => (z.kg != null ? `${fmtKg(z.kg)}×` : '') + z.r;
+export const fmtSet = (z: SetLog): string => (z.kg != null ? `${fmtKg(z.kg)}×` : '') + (z.reps ?? '');
+
+/** Rest time: "90 s" under two minutes, otherwise minutes in the current language ("2 min", "2,5 min"). */
+export function formatRest(seconds: number): string {
+  if (seconds < 120) return `${seconds} s`;
+  return `${(seconds / 60).toLocaleString(getLocale(), { maximumFractionDigits: 2 })} min`;
+}
 
 const cap = (s: string): string => s.charAt(0).toLocaleUpperCase(getLocale()) + s.slice(1);
 

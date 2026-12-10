@@ -62,6 +62,7 @@
   "ex.c_inf": "Leg raise",
   "nav.label": "Main menu",
   "common.storageError": "This browser is not saving your data.",
+  "treino.setInvalid": "Value out of range. Check the load and the reps.",
   "common.exercise": "Exercise",
   "timer.rest": "Rest",
   "timer.add30": "+30 s",

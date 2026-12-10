@@ -273,6 +273,18 @@ export function lastSets(exerciseId: string, before: IsoDate): { date: IsoDate; 
   return { date: best.date, sets: indexed((setsBySession.get(best.id) ?? []).filter((r) => r.exercise_id === exerciseId)) };
 }
 
+/** The heaviest done set (no load counts as 0) of the exercise on days before `before`; null when none. */
+export function bestKgBefore(exerciseId: string, before: IsoDate): number | null {
+  let best: number | null = null;
+  for (const s of sessionByDate.values()) {
+    if (!live(s) || s.date >= before) continue;
+    for (const r of setsBySession.get(s.id) ?? []) {
+      if (r.exercise_id === exerciseId && r.done) best = Math.max(best ?? 0, r.kg ?? 0);
+    }
+  }
+  return best;
+}
+
 export function bodyWeight(date: IsoDate): number | null {
   const r = weightByDate.get(date);
   return r && live(r) ? r.kg : null;

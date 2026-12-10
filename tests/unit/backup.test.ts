@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import starterJson from '../fixtures/starter.json';
 import { openLocalDb, type LocalDb } from '../../src/db/local';
 import type { AnyRow, ExerciseRow, TableName } from '../../src/db/rows';
-import { catalogExerciseId, sessionId } from '../../src/db/ids';
+import { bodyWeightId, catalogExerciseId, sessionId, setLogId } from '../../src/db/ids';
 import type { Listed } from '../../src/domain/types';
 import { vEvol } from '../../src/features/evolucao/view';
 import { importBackup, importMessage, vPlano } from '../../src/features/plano/view';
@@ -45,11 +45,11 @@ function userTables(): Tables {
       },
     ],
     set_logs: [{
-      id: '00000000-0000-4000-8000-00000000d001', user_id: U, session_id: sid,
+      id: setLogId(sid, starter.workout_exercises[0].id, catalogExerciseId('sup'), 1), user_id: U, session_id: sid,
       workout_exercise_id: starter.workout_exercises[0].id, exercise_id: catalogExerciseId('sup'),
       set_number: 1, kg: 60, reps: 8, done: true, ...stamps,
     }],
-    body_weights: [{ id: '00000000-0000-4000-8000-00000000e001', user_id: U, date: TODAY, kg: 99.4, ...stamps }],
+    body_weights: [{ id: bodyWeightId(U, TODAY), user_id: U, date: TODAY, kg: 99.4, ...stamps }],
   };
 }
 
@@ -224,6 +224,7 @@ describe('screens over the store', () => {
   });
 
   it('export round-trips through import on the same store', async () => {
+    vi.setSystemTime(new Date(NOW)); // after the fixture's updated_at, as on a real device
     await logSet(TODAY, listed(TODAY, 'sup'), 0, 60, 8);
     const text = buildBackupV2(snapshot(), new Date());
     expect(currentUserId()).toBe(U);
@@ -245,5 +246,143 @@ describe('without an account', () => {
     expect(() => evol.vEvol()).not.toThrow();
     expect(() => plano.vPlano()).not.toThrow();
     expect(evol.vEvol()).toContain('Registre séries');
+  });
+});
+
+describe('v2 import keeps only rows the server accepts', () => {
+  const AT = '2026-12-07T08:00:00.000Z';
+  const st = { created_at: AT, updated_at: AT, deleted_at: null };
+  const W = '00000000-0000-4000-8000-0000000000a1';
+  const WE = '00000000-0000-4000-8000-0000000000b1';
+  const EX = '00000000-0000-4000-8000-0000000000c1';
+  const D = '2026-12-01';
+  const SID = sessionId(U, D);
+
+  /** A small valid data set: a custom exercise and workout, a day using them, and a weight. */
+  function valid(): Tables {
+    return {
+      exercises: [{ id: EX, owner_id: U, slug: null, name: 'Meu exercício', muscle_group: 'costas', unit: 'kg', ...st }],
+      workouts: [{
+        id: W, user_id: U, name: 'Treino X', focus: 'tudo', weekday: 6, location: 'home', position: 9, archived: false,
+        template_code: null, ...st,
+      }],
+      workout_exercises: [{
+        id: WE, user_id: U, workout_id: W, exercise_id: EX, sets_count: 3, rep_min: 8, rep_max: 12, rest_s: 90,
+        is_core: true, substitute_id: catalogExerciseId('sup'), position: 0, ...st,
+      }],
+      sessions: [{ id: SID, user_id: U, date: D, workout_id: W, mode: 'full', completed_at: AT, ...st }],
+      set_logs: [{
+        id: setLogId(SID, WE, EX, 1), user_id: U, session_id: SID, workout_exercise_id: WE, exercise_id: EX,
+        set_number: 1, kg: 20, reps: 10, done: true, ...st,
+      }],
+      body_weights: [{ id: bodyWeightId(U, D), user_id: U, date: D, kg: 80, ...st }],
+    };
+  }
+  const file = (rows: Tables): string => JSON.stringify({ app: 'overload', v: 2, at: AT, rows });
+  const one = <T extends TableName>(table: T, patch: Record<string, unknown>): Tables => {
+    const v = valid();
+    return { ...v, [table]: [{ ...v[table]![0], ...patch }] };
+  };
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${TODAY}T09:00:00Z`));
+    await loadStarter();
+  });
+
+  it('a valid v2 file imports every row', async () => {
+    expect(await importBackup(buildBackupV2(valid(), new Date()))).toEqual({ n: 6, unmapped: 0 });
+    expect(sessionOn(D)?.workoutId).toBe(W);
+  });
+
+  it('refuses an updated_at more than a day ahead', async () => {
+    const ahead = (h: number) => new Date(Date.parse(`${TODAY}T09:00:00Z`) + h * 3600e3).toISOString();
+    const v = valid();
+    const bw = v.body_weights![0];
+    const rows = { body_weights: [
+      { ...bw, updated_at: ahead(25) },
+      { ...bw, id: bodyWeightId(U, '2026-12-02'), date: '2026-12-02', updated_at: ahead(23) },
+    ] };
+    expect(await importBackup(file(rows))).toEqual({ n: 1, unmapped: 1 });
+  });
+
+  it('refuses values outside the enums and ranges', async () => {
+    const bad: [TableName, Record<string, unknown>][] = [
+      ['sessions', { mode: 'medium' }],
+      ['workouts', { location: 'beach' }],
+      ['workouts', { weekday: 7 }],
+      ['workouts', { template_code: 'Z' }],
+      ['exercises', { unit: 'lb' }],
+      ['workout_exercises', { sets_count: 0 }],
+      ['workout_exercises', { rep_min: 13 }],
+      ['workout_exercises', { rest_s: 3601 }],
+      ['set_logs', { set_number: 21, id: setLogId(SID, WE, EX, 21) }],
+    ];
+    for (const [table, patch] of bad) {
+      const v = one(table, patch);
+      const res = await importBackup(file({ [table]: v[table] }));
+      expect(res, `${table} ${JSON.stringify(patch)}`).toEqual({ n: 0, unmapped: 1 });
+    }
+  });
+
+  it('refuses text longer than the columns allow', async () => {
+    const bad: [TableName, Record<string, unknown>][] = [
+      ['workouts', { name: 'x'.repeat(61) }],
+      ['workouts', { name: '' }],
+      ['workouts', { focus: 'x'.repeat(121) }],
+      ['exercises', { name: 'x'.repeat(81) }],
+      ['exercises', { muscle_group: 'x'.repeat(41) }],
+    ];
+    for (const [table, patch] of bad) {
+      const res = await importBackup(file({ [table]: one(table, patch)[table] }));
+      expect(res, `${table} ${JSON.stringify(patch)}`).toEqual({ n: 0, unmapped: 1 });
+    }
+    expect(await importBackup(file({ workouts: one('workouts', { name: 'é'.repeat(60) }).workouts }))).toEqual({ n: 1, unmapped: 0 });
+  });
+
+  it('refuses sessions, weights and sets whose id is not the deterministic one', async () => {
+    const other = '00000000-0000-4000-8000-0000000000d9';
+    for (const table of ['sessions', 'body_weights', 'set_logs'] as TableName[]) {
+      const v = valid();
+      const rows = { ...v, [table]: [{ ...v[table]![0], id: other }] };
+      expect(await importBackup(file(rows)), table).toMatchObject({ unmapped: table === 'sessions' ? 2 : 1 });
+    }
+  });
+
+  it('refuses dangling references, and children of a refused parent', async () => {
+    const v = valid();
+    // set without its session (neither in the file nor in the store)
+    expect(await importBackup(file({ set_logs: v.set_logs }))).toEqual({ n: 0, unmapped: 1 });
+    // session pointing to an unknown workout
+    expect(await importBackup(file({ sessions: v.sessions }))).toEqual({ n: 0, unmapped: 1 });
+    // workout exercise whose workout, exercise or substitute is unknown
+    for (const patch of [
+      { workout_id: '00000000-0000-4000-8000-0000000000a9' },
+      { exercise_id: '00000000-0000-4000-8000-0000000000c9' },
+      { substitute_id: '00000000-0000-4000-8000-0000000000c9' },
+    ]) {
+      expect(await importBackup(file({ ...v, workout_exercises: [{ ...v.workout_exercises![0], ...patch }], set_logs: [] })))
+        .toMatchObject({ unmapped: 1 });
+    }
+  });
+
+  it('a refused parent takes its children with it', async () => {
+    const v = valid();
+    const cascade = { ...v, workouts: [{ ...v.workouts![0], location: 'beach' }] };
+    expect(await importBackup(file(cascade))).toEqual({ n: 2, unmapped: 4 }); // exercise + weight taken
+  });
+
+  it('accepts references to rows already in the store', async () => {
+    const a = starter.workouts[0];
+    const we = starter.workout_exercises[0];
+    const sid = sessionId(U, D);
+    const rows: Tables = {
+      sessions: [{ id: sid, user_id: U, date: D, workout_id: a.id, mode: 'short', completed_at: null, ...st }],
+      set_logs: [{
+        id: setLogId(sid, we.id, we.exercise_id as string, 1), user_id: U, session_id: sid, workout_exercise_id: we.id,
+        exercise_id: we.exercise_id, set_number: 1, kg: 50, reps: 8, done: true, ...st,
+      }],
+    };
+    expect(await importBackup(file(rows))).toEqual({ n: 2, unmapped: 0 });
   });
 });

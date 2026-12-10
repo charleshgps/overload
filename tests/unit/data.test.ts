@@ -338,11 +338,16 @@ describe('validation', () => {
       exercise_id: l.exercise.id, set_number: n, kg, reps, done: true, created_at: at, updated_at: at, deleted_at: null,
     });
     const invalid: [string, string][] = [];
+    const session: AnyRow = {
+      id: sid, user_id: U, date: MON, workout_id: workoutFor(MON)!.id, mode: 'full', completed_at: null,
+      created_at: at, updated_at: at, deleted_at: null,
+    };
     const taken = await importRows({
+      sessions: [session], // the sets need their session (foreign key)
       body_weights: [bw('2026-12-01', 80.555), bw('2026-12-02', 0), bw('2026-12-03', 1001)],
       set_logs: [set(1, 60, 8), set(2, -1, 8), set(3, 60, 8.5), set(21, 60, 8), set(4, 60, 1001), set(5, null, null)],
     }, (table, row) => invalid.push([table, row.id]));
-    expect(taken).toBe(3);
+    expect(taken).toBe(4);
     expect(invalid).toHaveLength(6);
     expect(invalid.filter(([t]) => t === 'body_weights')).toHaveLength(2);
     expect(bodyWeight('2026-12-01')).toBe(80.56);

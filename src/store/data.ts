@@ -7,6 +7,7 @@ import type {
   TableName, WorkoutExerciseRow, WorkoutRow,
 } from '../db/rows';
 import { bodyWeightId, sessionId, setLogId } from '../db/ids';
+import { setKg, validReps, validSetNumber, validateRows, weightKg } from '../db/validate';
 import type { Exercise, Listed, Mode, Session, SetLog, Workout, WorkoutExercise } from '../domain/types';
 import { getLocale } from '../i18n';
 import { weekdayOf, type IsoDate } from '../lib/dates';
@@ -368,42 +369,6 @@ export class InvalidValueError extends Error {
   }
 }
 
-const round2 = (n: number): number => Math.round(n * 100) / 100;
-
-// The checks of supabase/migrations/0001_core.sql. Each returns the value to store, or null if invalid.
-/** set_logs.kg: null or 0..1000, rounded to 2 decimals (numeric(6,2)). */
-function setKg(kg: unknown): { ok: true; v: number | null } | { ok: false } {
-  if (kg === null) return { ok: true, v: null };
-  if (typeof kg !== 'number' || !Number.isFinite(kg)) return { ok: false };
-  const v = round2(kg);
-  return v >= 0 && v <= 1000 ? { ok: true, v } : { ok: false };
-}
-/** set_logs.reps: an integer 0..1000 (null allowed only in imported rows). */
-const validReps = (reps: unknown): reps is number =>
-  typeof reps === 'number' && Number.isInteger(reps) && reps >= 0 && reps <= 1000;
-/** set_logs.set_number: an integer 1..20. */
-const validSetNumber = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 20;
-/** body_weights.kg: more than 0 and at most 1000, rounded to 2 decimals. */
-function weightKg(kg: unknown): number | null {
-  if (typeof kg !== 'number' || !Number.isFinite(kg)) return null;
-  const v = round2(kg);
-  return v > 0 && v <= 1000 ? v : null;
-}
-
-/** An imported row made storable (kg rounded), or null when the server would refuse it. */
-function cleanImported(table: TableName, r: AnyRow): AnyRow | null {
-  if (table === 'body_weights') {
-    const kg = weightKg(r.kg);
-    return kg === null ? null : { ...r, kg };
-  }
-  if (table === 'set_logs') {
-    const kg = setKg(r.kg);
-    if (!kg.ok || !validSetNumber(r.set_number) || (r.reps !== null && !validReps(r.reps))) return null;
-    return { ...r, kg: kg.v };
-  }
-  return r;
-}
-
 /** Throws InvalidValueError (nothing written) unless 0 < kg <= 1000; stores kg rounded to 2 decimals. */
 export async function saveBodyWeight(date: IsoDate, weight: number): Promise<void> {
   const kg = weightKg(weight);
@@ -488,25 +453,25 @@ export async function setProfileLocale(locale: Locale): Promise<void> {
 }
 
 /**
- * Imports rows (e.g. from a legacy backup): a row replaces the stored one only when it is newer,
- * as applyRemote does, but is stored as pending so it gets pushed. Returns how many rows were taken.
- * Rows the server would refuse (set_logs and body_weights out of range) are dropped, not counted,
+ * Imports rows (e.g. from a backup): a row replaces the stored one only when it is newer, as
+ * applyRemote does, but is stored as pending so it gets pushed. Returns how many rows were taken.
+ * Rows the server would refuse (db/validate: its checks, foreign keys, deterministic ids, a clock
+ * more than a day ahead, another owner, profiles and catalog tables) are dropped, not counted,
  * and reported one by one to `onInvalid`; kg of the rows kept is rounded to 2 decimals.
  */
 export async function importRows(
   input: Partial<Record<TableName, AnyRow[]>>,
   onInvalid?: (table: TableName, row: AnyRow) => void,
 ): Promise<number> {
+  const valid = validateRows(
+    input,
+    { userId, now: nowIso(), lookup: (t, id) => rows[t].get(id) },
+    (table, row) => onInvalid?.(table, row as AnyRow),
+  );
   const changes: [TableName, AnyRow[]][] = [];
   let count = 0;
   for (const table of TABLES) {
-    const valid: AnyRow[] = [];
-    for (const raw of input[table] ?? []) {
-      const r = cleanImported(table, strip(raw));
-      if (r) valid.push(r);
-      else onInvalid?.(table, raw);
-    }
-    const taken = valid.filter((r) => {
+    const taken = (valid[table] ?? []).filter((r) => {
       const cur = rows[table].get(r.id);
       if (!cur) return true;
       const a = Date.parse(r.updated_at);

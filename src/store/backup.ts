@@ -1,32 +1,19 @@
 // Backup files. Version 2 ({ app: "overload", v: 2, at, rows }) holds the user's own table rows;
 // the stage 1 file ({ app: "treino-roxo", v: 1, days }) is still accepted and converted.
 import type { AnyRow, ExerciseRow, TableName, WorkoutExerciseRow, WorkoutRow } from '../db/rows';
-import { isCalendarDate } from '../lib/dates';
+import { IMPORT_TABLES, OWNER_COLUMN, checkRow, withoutLocalFields } from '../db/validate';
 import { legacyToRows, parseLegacyBackup, type LegacyContext } from '../legacy/days';
 
 type Tables = Partial<Record<TableName, AnyRow[]>>;
 
 /**
- * Tables a v2 backup holds, and the column naming their owner. Left out:
+ * Tables a v2 backup holds (db/validate IMPORT_TABLES), with the column naming their owner. Left out:
  * - exercise_translations: always the app catalog;
  * - exercises with owner_id null: the app catalog (only the user's own exercises go in);
  * - profiles: account data (consent, terms) written by the server at sign up. Restoring an old
  *   copy could roll it back, and the store never creates a profile row locally.
  */
-const OWNER: [TableName, string][] = [
-  ['exercises', 'owner_id'],
-  ['workouts', 'user_id'],
-  ['workout_exercises', 'user_id'],
-  ['sessions', 'user_id'],
-  ['set_logs', 'user_id'],
-  ['body_weights', 'user_id'],
-];
-
-/** A row as written to and read from a file: without the local `_dirty` mark and the server's clock. */
-function clean(r: AnyRow): AnyRow {
-  const { _dirty: _d, server_updated_at: _s, ...rest } = r as AnyRow & { _dirty?: unknown };
-  return rest as AnyRow;
-}
+const OWNER: [TableName, string][] = IMPORT_TABLES.map((t) => [t, OWNER_COLUMN[t] as string]);
 
 /**
  * The backup file of the user's rows. Soft-deleted rows are kept (deleted_at set), so restoring
@@ -35,7 +22,7 @@ function clean(r: AnyRow): AnyRow {
 export function buildBackupV2(rows: Tables, now: Date): string {
   const out: Tables = {};
   for (const [table, owner] of OWNER) {
-    const list = (rows[table] ?? []).filter((r) => r[owner] != null).map(clean);
+    const list = (rows[table] ?? []).filter((r) => r[owner] != null).map(withoutLocalFields);
     if (list.length) out[table] = list;
   }
   return JSON.stringify({ app: 'overload', v: 2, at: now.toISOString(), rows: out }, null, 1);
@@ -43,20 +30,11 @@ export function buildBackupV2(rows: Tables, now: Date): string {
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** A v2 row the import can take: the user's own, with an id, a valid updated_at and a real date. */
-function validRow(raw: unknown, owner: string, userId: string): raw is AnyRow {
-  if (!isObject(raw)) return false;
-  if (typeof raw.id !== 'string' || !raw.id) return false;
-  if (typeof raw.updated_at !== 'string' || Number.isNaN(Date.parse(raw.updated_at))) return false;
-  if (raw[owner] !== userId) return false;
-  if ('date' in raw && (typeof raw.date !== 'string' || !isCalendarDate(raw.date))) return false;
-  return true;
-}
-
 /**
- * Reads a backup file into table rows. v2: tables it does not hold are ignored; rows that are
- * not the user's own (other users, app catalog) or are malformed are dropped and counted in
- * `unmapped`. v1: converted with legacyToRows. Throws Error('invalid-backup') for anything else.
+ * Reads a backup file into table rows. v2: tables it does not hold are ignored; rows that fail
+ * db/validate checkRow (not the user's own, malformed, refused by the server's checks) are
+ * dropped and counted in `unmapped`. References are checked later by importRows, against the
+ * store too. v1: converted with legacyToRows. Throws Error('invalid-backup') for anything else.
  */
 export function parseAnyBackup(text: string, ctx: LegacyContext, now: string): { rows: Tables; unmapped: number } {
   let j: unknown;
@@ -71,12 +49,13 @@ export function parseAnyBackup(text: string, ctx: LegacyContext, now: string): {
 
   const rows: Tables = {};
   let unmapped = 0;
-  for (const [table, owner] of OWNER) {
+  for (const [table] of OWNER) {
     const list = j.rows[table];
     if (!Array.isArray(list)) continue;
     const taken: AnyRow[] = [];
     for (const raw of list) {
-      if (validRow(raw, owner, ctx.userId)) taken.push(clean(raw));
+      const r = checkRow(table, raw, { userId: ctx.userId, now });
+      if (r) taken.push(r);
       else unmapped++;
     }
     rows[table] = taken;

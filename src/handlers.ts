@@ -1,4 +1,5 @@
 import { render } from './app';
+import { lockSession } from './features/auth-local/lock';
 import { doExport, importFile } from './features/plano/view';
 import { listFor } from './features/treino/view';
 import { WORKOUTS } from './domain/workouts';
@@ -80,11 +81,7 @@ function onClick(ev: MouseEvent): void {
       doExport(render);
       return;
     case 'logout':
-      try {
-        sessionStorage.removeItem('tr-auth');
-      } catch {
-        /* storage unavailable */
-      }
+      lockSession();
       location.reload();
       return;
     case 'import':

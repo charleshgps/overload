@@ -5,6 +5,13 @@ test.use({ locale: 'pt-BR' });
 async function open(page: Page) {
   await page.clock.setFixedTime(new Date('2026-12-07T09:00:00')); // Monday: Workout A
   await page.goto('/overload/');
+  if (await page.locator('#lf').count()) {
+    await page.fill('#lu', 'charles');
+    await page.fill('#lp', 'abc123');
+    if (await page.locator('#lp2').count()) await page.fill('#lp2', 'abc123');
+    await page.locator('#lf button[type=submit]').click();
+    await expect(page.locator('#login')).toHaveCount(0);
+  }
 }
 
 test('logs a set, shows progress, and switches language', async ({ page }) => {
@@ -58,4 +65,17 @@ test('uses the Archivo font for text and number fields', async ({ page }) => {
     getComputedStyle(document.querySelector('.count') as Element).fontFamily,
   ]);
   for (const f of fonts) expect(f).toContain('Archivo');
+});
+
+test('login: wrong password is rejected and the right one opens the app', async ({ page }) => {
+  await open(page); // creates the access
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await page.fill('#lu', 'charles');
+  await page.fill('#lp', 'errada');
+  await page.locator('#lf button[type=submit]').click();
+  await expect(page.locator('.err')).toBeVisible();
+  await page.fill('#lp', 'abc123');
+  await page.locator('#lf button[type=submit]').click();
+  await expect(page.locator('#login')).toHaveCount(0);
 });

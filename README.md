@@ -3,3 +3,49 @@
 App de treino para registrar séries, cargas e peso corporal. PWA feito para o iPhone: abra o endereço no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.
 
 Os dados ficam só no aparelho (localStorage). Use Plano > Exportar backup de vez em quando.
+
+Endereço: https://charleshgps.github.io/overload/
+
+## Desenvolvimento
+
+Requer Node 22 ou mais novo.
+
+```bash
+npm install
+npm run dev        # servidor local com recarga automática
+npm test           # testes de unidade (Vitest)
+npm run test:e2e   # testes de ponta a ponta (Playwright; na primeira vez: npx playwright install chromium)
+npm run build      # checa os tipos e gera dist/
+npm run preview    # serve o dist/ em http://localhost:4173/overload/
+```
+
+Antes de rodar `npm run test:e2e`, feche qualquer `npm run preview` aberto na porta 4173: o Playwright reaproveita o servidor que encontrar e testaria um build antigo.
+
+A publicação no GitHub Pages é feita pelo fluxo `.github/workflows/deploy.yml` a cada push na `main`.
+
+## Estrutura
+
+```
+src/
+  main.ts              inicialização (bloqueio, dados, render)
+  app.ts               render das abas e do menu
+  handlers.ts          cliques e entradas (delegação de eventos)
+  state.ts             estado de tela e gravação
+  lib/                 datas, números, escape de HTML
+  i18n/                t(), idioma atual e catálogos pt-BR, en, es
+  domain/              tipos e catálogo de treinos
+  store/days.ts        leitura e escrita dos dias, backup
+  features/            telas Treino, Evolução, Plano e bloqueio local
+  ui/                  cronômetro, aviso (toast), formatação
+  styles/app.css
+tests/unit/            Vitest
+tests/e2e/             Playwright
+```
+
+Nenhum texto visível fica fora de `src/i18n/`; um teste falha se aparecer letra acentuada em outro arquivo de `src/`.
+
+## Como adicionar um idioma
+
+1. Copie `src/i18n/en.json` para `src/i18n/<código>.json` e traduza todos os valores (o teste exige as mesmas chaves nos catálogos).
+2. Em `src/i18n/index.ts`, inclua o código no tipo `Locale`, em `LOCALES`, no objeto `catalogs` e, se quiser detecção automática, em `detectLocale`.
+3. Acrescente a chave `lang.<código>` (o nome do idioma escrito nele mesmo) em todos os catálogos.

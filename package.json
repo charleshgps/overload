@@ -1,0 +1,39 @@
+{
+  "name": "overload",
+  "version": "1.0.0",
+  "description": "App de treino para registrar séries, cargas e peso corporal. PWA feito para o iPhone: abra o endereço no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/charleshgps/overload.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/charleshgps/overload/issues"
+  },
+  "homepage": "https://github.com/charleshgps/overload#readme",
+  "private": true,
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1"
+  }
+}

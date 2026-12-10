@@ -106,3 +106,14 @@ describe('normalizeDay types', () => {
     expect(days['2026-12-02']).toEqual({ peso: 99.4, wid: 'B', fin: 5, sets: { sup: [{ kg: 60, r: 8, ok: true }] } });
   });
 });
+
+describe('normalizeDay workout id', () => {
+  it('ignores ids inherited from Object (constructor, toString, __proto__)', () => {
+    const text = JSON.stringify({
+      app: 'treino-roxo',
+      days: { '2026-12-01': { wid: 'constructor' }, '2026-12-02': { wid: 'toString' }, '2026-12-03': { wid: '__proto__' } },
+    });
+    const days = parseBackup(text);
+    expect(Object.values(days).map((d) => d.wid)).toEqual([undefined, undefined, undefined]);
+  });
+});

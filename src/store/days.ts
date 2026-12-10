@@ -16,7 +16,7 @@ export function normalizeDay(raw: unknown): DayRecord | null {
   const r = raw as Record<string, unknown>;
   const d: DayRecord = {};
   if ('peso' in r) d.peso = parseNum(r.peso);
-  if (typeof r.wid === 'string' && r.wid in WORKOUTS) d.wid = r.wid as WorkoutId;
+  if (typeof r.wid === 'string' && Object.hasOwn(WORKOUTS, r.wid)) d.wid = r.wid as WorkoutId;
   if ('mode' in r) d.mode = normalizeMode(r.mode);
   if (r.sets && typeof r.sets === 'object' && !Array.isArray(r.sets)) {
     const sets: Record<string, SetLog[]> = {};

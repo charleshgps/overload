@@ -83,19 +83,21 @@ export function importFile(input: HTMLInputElement, after: () => void): void {
   if (!file) return;
   const r = new FileReader();
   r.onload = () => {
+    input.value = '';
+    let incoming;
     try {
-      const incoming = parseBackup(String(r.result));
-      const n = Object.keys(incoming).length;
-      if (n) {
-        S.days = mergeDays(S.days, incoming);
-        persist();
-      }
-      toast(t('plano.imported', { n }));
-      after();
+      incoming = parseBackup(String(r.result));
     } catch {
       toast(t('plano.invalidFile'));
+      return;
     }
-    input.value = '';
+    const n = Object.keys(incoming).length;
+    if (n) {
+      S.days = mergeDays(S.days, incoming);
+      persist();
+    }
+    toast(t('plano.imported', { n }));
+    after();
   };
   r.readAsText(file);
 }

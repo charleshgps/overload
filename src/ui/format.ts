@@ -1,7 +1,7 @@
 import { getLocale } from '../i18n';
 import { fromIso, type IsoDate } from '../lib/dates';
 import { formatNum } from '../lib/numbers';
-import type { SetLog } from '../domain/types';
+import type { LegacySetLog as SetLog } from '../domain/types';
 
 export const fmt = (v: number | null, digits = 0): string => formatNum(v, getLocale(), digits);
 

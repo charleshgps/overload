@@ -1,4 +1,4 @@
-import type { DayRecord, Days, SetLog, WorkoutId } from '../domain/types';
+import type { DayRecord, Days, LegacySetLog as SetLog, WorkoutId } from '../domain/types';
 import { WEEKDAY_WORKOUT } from '../domain/workouts';
 import { weekdayOf, type IsoDate } from '../lib/dates';
 import { STORAGE_KEY, parseLegacyBackup, readLegacyStorage } from '../legacy/days';

@@ -85,3 +85,24 @@ describe('normalizeDay', () => {
     expect(normalizeDay('x')).toBeNull();
   });
 });
+
+describe('normalizeDay types', () => {
+  it('coerces numbers and drops markup from imported values', () => {
+    const text = JSON.stringify({
+      app: 'treino-roxo',
+      v: 1,
+      days: {
+        '2026-12-01': {
+          peso: '<img src=x onerror=alert(1)>',
+          wid: '<b>',
+          fin: 'x',
+          sets: { sup: [{ kg: '60', r: '<script>', ok: 'yes' }, null], bad: 'nope' },
+        },
+        '2026-12-02': { peso: '99,4', wid: 'B', fin: 5, sets: { sup: [{ kg: 60, r: 8, ok: true }] } },
+      },
+    });
+    const days = parseBackup(text);
+    expect(days['2026-12-01']).toEqual({ peso: null, sets: { sup: [{ kg: 60, r: null, ok: false }, { kg: null, r: null, ok: false }] } });
+    expect(days['2026-12-02']).toEqual({ peso: 99.4, wid: 'B', fin: 5, sets: { sup: [{ kg: 60, r: 8, ok: true }] } });
+  });
+});

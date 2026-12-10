@@ -1,13 +1,31 @@
 import type { DayRecord, Days, SetLog, WorkoutId } from '../domain/types';
-import { WEEKDAY_WORKOUT, normalizeMode } from '../domain/workouts';
+import { WEEKDAY_WORKOUT, WORKOUTS, normalizeMode } from '../domain/workouts';
+import { parseNum } from '../lib/numbers';
 import { isIsoDate, weekdayOf, type IsoDate } from '../lib/dates';
 
 export const STORAGE_KEY = 'treino-roxo';
 
+const toSet = (raw: unknown): SetLog => {
+  const z = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return { kg: parseNum(z.kg), r: parseNum(z.r), ok: z.ok === true };
+};
+
+/** Copies a stored or imported day keeping only known fields with the right types (files may be edited by hand). */
 export function normalizeDay(raw: unknown): DayRecord | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const d = { ...(raw as DayRecord) };
-  if ('mode' in d) d.mode = normalizeMode(d.mode);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const d: DayRecord = {};
+  if ('peso' in r) d.peso = parseNum(r.peso);
+  if (typeof r.wid === 'string' && r.wid in WORKOUTS) d.wid = r.wid as WorkoutId;
+  if ('mode' in r) d.mode = normalizeMode(r.mode);
+  if (r.sets && typeof r.sets === 'object' && !Array.isArray(r.sets)) {
+    const sets: Record<string, SetLog[]> = {};
+    for (const [k, v] of Object.entries(r.sets as Record<string, unknown>)) {
+      if (Array.isArray(v)) sets[k] = v.map(toSet);
+    }
+    d.sets = sets;
+  }
+  if (typeof r.fin === 'number' && Number.isFinite(r.fin)) d.fin = r.fin;
   return d;
 }
 

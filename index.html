@@ -74,6 +74,15 @@ nav button[aria-current=page]{color:var(--ink)}nav button[aria-current=page] svg
 #toast{background:var(--ink);color:var(--bg);padding:10px 16px;font-weight:600;font-size:14px;max-width:90vw}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}nav::after{content:"";position:absolute;left:0;right:0;top:100%;height:300px;background:var(--deep)}button,input,select{touch-action:manipulation}button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#login{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));overflow:auto}
+#login form,#login .box{width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px}
+#login svg{width:104px;height:104px;margin:0 auto}
+#login h1{font-stretch:125%;font-size:30px;margin:8px 0 0;text-align:center}
+#login .sub{text-align:center;color:var(--mut);margin:0 0 14px}
+#login label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:6px}
+#login input{background:var(--fld);color:var(--ink);font-size:16px;min-height:50px;width:100%;box-sizing:border-box}
+#login .err{color:#ffd98a;background:#463a14;border-radius:10px;padding:10px 12px;font-size:14px}
+#login .lnk{background:none;box-shadow:none;color:var(--mut);min-height:40px;font-weight:500}
 </style>
 </head>
 <body>
@@ -125,6 +134,9 @@ function setDay(date,fn){const d=JSON.parse(JSON.stringify(day(date)));fn(d);S.d
 function useLocal(){local=true;try{const j=JSON.parse(localStorage.getItem("treino-roxo"));if(j)S.days=j.days||{}}catch(e){}S.msg=STANDALONE?"":"Modo local: os dados ficam só neste navegador e não sincronizam entre aparelhos.";try{STANDALONE&&navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}S.ready=true;render()}
 const STANDALONE=true;
 async function init(){
+ if(STANDALONE){let ok=false;try{ok=sessionStorage.getItem("tr-auth")==="1"}catch(e){}if(!ok)return showLogin(init0)}
+ return init0()}
+async function init0(){
  if(STANDALONE||!window.claude||!window.claude.use)return useLocal();
  const db=await claude.use("db"),user=await claude.use("user");const id=user?await user.id():null;
  if(!db||!id)return useLocal();
@@ -193,7 +205,7 @@ function vEvol(){const t=iso(new Date()),a=avg("peso",t),b=avg("peso",shift(t,-7
  <section class="card"><h2>Peso da manhã</h2>${chart()}<p class="mut">Pontos: cada dia. Linha: média de 7 dias, que mostra a tendência real.</p></section>
  <section class="card"><h2>Cargas por exercício</h2>${rows?`<table><tr><th>Exercício</th><th>Última série mais pesada</th><th>Melhor</th></tr>${rows}</table>`:'<p class="mut">Registre séries na aba Treino para ver sua progressão aqui.</p>'}</section>`}
 function vPlano(){return `<h1>Plano</h1><p class="mut">Academia: segunda, quarta e sexta. Casa: terça e quinta, 30 minutos, parando com 2–3 repetições sobrando. Sábado: caminhada de 30 a 40 minutos.</p>`+Object.entries(W).map(([k,w])=>`<section class="card"><h2>${w.n}, ${w.foco.toLowerCase()}</h2><table><tr><th>Exercício</th><th>Séries</th><th>Descanso</th></tr>${w.ex.map(e=>`<tr><td>${esc(e.n)}${e.core?"":' <span class="mut">(fora do treino curto)</span>'}${e.alt?`<br><span class="mut">Substituto: ${esc(e.alt)}</span>`:""}</td><td>${e.s} × ${e.lo}–${e.hi}${e.unit==="s"?" s":""}</td><td>${e.rest}</td></tr>`).join("")}</table></section>`).join("")+`<section class="card"><h2>Progressão</h2><p class="mut">Bateu o topo da faixa em todas as séries com boa técnica: suba a carga (2–5%; pernas 5–10%). Nas semanas 1 e 2, pare com 2–3 repetições sobrando. Dor aguda ou articular: pare o exercício.</p></section>`+(STANDALONE?vBackup():"")}
-function vBackup(){let lb="";try{lb=localStorage.getItem("treino-lastbackup")||""}catch(e){}return `<section class="card"><h2>Backup dos dados</h2><p class="mut">Os registros ficam só neste iPhone. Exporte de vez em quando e guarde o arquivo no iCloud Drive ou envie para você mesmo.${lb?` Último backup: ${esc(lb)}.`:" Nenhum backup feito ainda."}</p><div class="row" style="display:flex;gap:10px;margin-top:12px"><button class="p" style="flex:1" data-a="export">Exportar backup</button><button style="flex:1" data-a="import">Importar backup</button></div><input id="imp" type="file" accept="application/json,.json" hidden></section>`}
+function vBackup(){let lb="";try{lb=localStorage.getItem("treino-lastbackup")||""}catch(e){}return `<section class="card"><h2>Backup dos dados</h2><p class="mut">Os registros ficam só neste iPhone. Exporte de vez em quando e guarde o arquivo no iCloud Drive ou envie para você mesmo.${lb?` Último backup: ${esc(lb)}.`:" Nenhum backup feito ainda."}</p><div class="row" style="display:flex;gap:10px;margin-top:12px"><button class="p" style="flex:1" data-a="export">Exportar backup</button><button style="flex:1" data-a="import">Importar backup</button></div><button style="width:100%;margin-top:10px" data-a="logout">Sair</button><input id="imp" type="file" accept="application/json,.json" hidden></section>`}
 const ICON={treino:'<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/>',evol:'<path d="M4 20V4M4 20h16M7 15l4-4 3 3 5-6"/>',plano:'<path d="M5 5h14M5 12h14M5 19h14"/>'};
 const TABS=[["treino","Treino",vTreino],["evol","Evolução",vEvol],["plano","Plano",vPlano]];
 function render(){if(!S.ready)return;const y=scrollY,cur=TABS.find(t=>t[0]===S.tab);$("app").innerHTML=`<div class="warn" id="msg" ${S.msg?"":"hidden"}>${esc(S.msg)}</div>`+cur[2]();$("nav").innerHTML=TABS.map(([k,n])=>`<button data-a="tab" data-t="${k}" ${k===S.tab?'aria-current="page"':""}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${n}</button>`).join("");scrollTo(0,y)}
@@ -215,6 +227,7 @@ function progress(){const w=wid(S.date);if(!w)return;const L=list(w,W[w].casa?""
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||!S.ready)return;const a=b.dataset.a;
  if(a==="tab"){S.tab=b.dataset.t;render();scrollTo(0,0);return}
  if(a==="export"){doExport();return}
+ if(a==="logout"){try{sessionStorage.removeItem("tr-auth")}catch(e){}location.reload();return}
  if(a==="import"){const i=$("imp");if(i)i.click();return}
  if(a==="tstop"){clearInterval(tick);tick=null;$("timer").hidden=true;return}
  if(a==="tadd"){startTimer(Math.max(0,Math.ceil((restEnd-Date.now())/1000))+30);return}
@@ -239,6 +252,41 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b
   else if(done){const nx=L.find(x=>okN(S.date,x.key)<x.s);if(nx){const c=$("ex-"+nx.key);if(c)c.scrollIntoView({block:"start",behavior:"smooth"})}toast("Exercício concluído");if(!wasOk)startTimer(restSec(e2.rest))}
   else if(!wasOk)startTimer(restSec(e2.rest));return}});
 document.addEventListener("input",e=>{const el=e.target;if(!S.ready||!el.dataset.f||!$("in-kg"))return;const k=document.querySelector("[data-a=ok]").dataset;S.draft[k.k+":"+k.j]={kg:num($("in-kg").value),r:num($("in-r").value)}});
+const AK="treino-auth";
+const LOGO='<svg viewBox="100 30 312 420" role="img" aria-label="Overload"><circle cx="256" cy="292" r="104" fill="none" stroke="#8f84ea" stroke-width="38" stroke-linecap="round" stroke-dasharray="570 83.5" transform="rotate(326 256 292)"/><circle cx="256" cy="292" r="66" fill="none" stroke="#e7e3ff" stroke-width="5" opacity=".4"/><path d="M318 236C352 190 268 172 296 114" fill="none" stroke="#a99ff0" stroke-width="16" stroke-linecap="round"/><circle cx="306" cy="92" r="8" fill="#c9c3f7" opacity=".7"/><circle cx="284" cy="72" r="5.5" fill="#e7e3ff" opacity=".5"/><circle cx="300" cy="56" r="3.5" fill="#e7e3ff" opacity=".35"/></svg>';
+function getAuth(){try{return JSON.parse(localStorage.getItem(AK))}catch(e){return null}}
+function b64(a){return btoa(String.fromCharCode(...new Uint8Array(a)))}
+async function hashPw(p,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(p),"PBKDF2",false,["deriveBits"]);return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:150000},k,256))}
+function showLogin(done){
+ let mode=getAuth()?"in":"new",fails=0,until=0;
+ const el=document.createElement("div");el.id="login";document.body.appendChild(el);
+ function unlock(){try{sessionStorage.setItem("tr-auth","1")}catch(e){}el.remove();done()}
+ function draw(err,u){
+  err=err||"";u=u||"";
+  const E=err?`<div class="err" role="alert">${esc(err)}</div>`:"";
+  if(mode==="reset"){el.innerHTML=`<div class="box">${LOGO}<h1>Apagar dados?</h1><p class="sub">Isso apaga os registros deste aparelho e o acesso atual. Se você tiver um backup, pode importar depois.</p><button class="p" id="lr">Apagar tudo e criar novo acesso</button><button class="lnk" id="lc">Cancelar</button></div>`;
+   el.querySelector("#lr").onclick=()=>{try{localStorage.removeItem(AK);localStorage.removeItem("treino-roxo");localStorage.removeItem("treino-lastbackup")}catch(e){}mode="new";draw()};
+   el.querySelector("#lc").onclick=()=>{mode="in";draw()};return}
+  const nw=mode==="new";
+  el.innerHTML=`<form id="lf" autocomplete="on">${LOGO}<h1>Overload</h1><p class="sub">${nw?"Crie seu acesso. Ele fica só neste iPhone.":"Entre para continuar."}</p>${E}<label>Usuário<input id="lu" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(u)}"></label><label>Senha<input id="lp" name="password" type="password" autocomplete="${nw?"new-password":"current-password"}"></label>${nw?'<label>Repita a senha<input id="lp2" type="password" autocomplete="new-password"></label>':""}<button class="p wide" type="submit">${nw?"Criar acesso":"Entrar"}</button>${nw?"":'<button class="lnk" type="button" id="lx">Esqueci a senha</button>'}</form>`;
+  const f=el.querySelector("#lf"),lx=el.querySelector("#lx");
+  if(lx)lx.onclick=()=>{mode="reset";draw()};
+  f.onsubmit=async ev=>{ev.preventDefault();const un=el.querySelector("#lu").value.trim(),pw=el.querySelector("#lp").value;
+   if(!(window.crypto&&crypto.subtle))return draw("Este navegador não permite criar a senha com segurança. Abra o app pelo endereço https.",un);
+   if(nw){const p2=el.querySelector("#lp2").value;
+    if(un.length<2)return draw("Use um usuário com pelo menos 2 caracteres.",un);
+    if(pw.length<6)return draw("Use uma senha com pelo menos 6 caracteres.",un);
+    if(pw!==p2)return draw("As senhas não são iguais.",un);
+    const salt=crypto.getRandomValues(new Uint8Array(16));
+    try{localStorage.setItem(AK,JSON.stringify({u:un,s:b64(salt),h:await hashPw(pw,salt)}))}catch(e){return draw("Este navegador não está guardando os dados.",un)}
+    return unlock()}
+   if(Date.now()<until)return draw("Muitas tentativas. Aguarde alguns segundos.",un);
+   const a=getAuth();let ok=false;
+   if(a){const salt=Uint8Array.from(atob(a.s),c=>c.charCodeAt(0));ok=un.toLowerCase()===a.u.toLowerCase()&&await hashPw(pw,salt)===a.h}
+   if(ok)return unlock();
+   if(++fails>=5){fails=0;until=Date.now()+30000}
+   draw("Usuário ou senha incorretos.",un)}}
+ draw()}
 function doExport(){const iso=new Date().toISOString().slice(0,10),name="treino-backup-"+iso+".json",txt=JSON.stringify({app:"treino-roxo",v:1,days:S.days,at:new Date().toISOString()},null,1);
  const done=()=>{try{localStorage.setItem("treino-lastbackup",iso.split("-").reverse().join("/"))}catch(e){}toast("Backup exportado");render()};
  try{const f=new File([txt],name,{type:"application/json"});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).then(done).catch(()=>{});return}}catch(e){}

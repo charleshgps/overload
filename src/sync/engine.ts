@@ -119,6 +119,27 @@ export class SyncEngine {
     };
   }
 
+  /**
+   * Recounts pending rows after a local write. 'synced' becomes 'pending' at once, so the badge
+   * never claims a change was sent while it waits for the debounce; other states keep their
+   * meaning and only update the count. Does nothing while a run is in flight (it reports itself).
+   */
+  async refreshPending(): Promise<SyncStatus> {
+    if (this.inFlight) return this.status();
+    let pending: number;
+    try {
+      pending = await this.local.pendingCount();
+    } catch {
+      return this.status();
+    }
+    const { state } = this.current;
+    const next: SyncState = state === 'synced' || state === 'pending' ? (pending > 0 ? 'pending' : 'synced') : state;
+    if (next === state && pending === this.current.pending) return this.status();
+    this.current = { state: next, pending };
+    for (const fn of [...this.listeners]) fn(this.status());
+    return this.status();
+  }
+
   /** Wait before retrying after an error: 2 s, 4 s, 8 s ... up to 300 s; 2 s after a success. */
   nextRetryDelay(): number {
     if (this.failures <= 1) return FIRST_RETRY_MS;

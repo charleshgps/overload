@@ -140,6 +140,11 @@ async function write(changes: [TableName, AnyRow[]][]): Promise<void> {
   await done;
 }
 
+/** Resolves once every local write started so far is stored in IndexedDB. */
+export function afterWrites(): Promise<void> {
+  return writesInFlight;
+}
+
 async function reload(): Promise<void> {
   if (!db) throw new Error('store not loaded');
   for (;;) {

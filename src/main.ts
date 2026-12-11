@@ -1,10 +1,11 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './styles/app.css';
 import { render } from './app';
-import { isUnlocked, showLogin } from './features/auth-local/lock';
 import { getSupabase } from './auth/client';
+import { showAuth, showLogout } from './auth/screens';
+import { deviceUserId } from './auth/session';
 import { openLocalDb, type LocalDb } from './db/local';
-import { setManualSync } from './features/sync/status';
+import { setLogout, setManualSync } from './features/sync/status';
 import { bindHandlers } from './handlers';
 import { initLocale } from './i18n';
 import { S } from './state';
@@ -14,21 +15,14 @@ import { startScheduler } from './sync/scheduler';
 import { supabaseRemote } from './sync/supabase-remote';
 import { initTimer } from './ui/timer';
 
-/** Loads the signed-in user's rows from the local database; with no account yet the store stays empty. */
-async function loadData(): Promise<LocalDb | null> {
-  try {
-    const db = await openLocalDb();
-    const userId = await db.getMeta<string>('userId');
-    if (!userId) return null;
-    await loadStore(db, userId);
-    return db;
-  } catch {
-    S.msg = 'common.storageError';
-    return null;
-  }
+let started = false;
+
+/** After a sign-in once the app is running (expired session, other user, new password): start over. */
+function signedInAgain(): void {
+  location.reload();
 }
 
-/** Runs sync for a signed-in user in a build that has the Supabase keys. */
+/** Runs sync for the signed-in user in a build that has the Supabase keys. */
 function startSync(db: LocalDb): void {
   const client = getSupabase();
   if (!client) return;
@@ -41,12 +35,23 @@ function startSync(db: LocalDb): void {
   });
   const scheduler = startScheduler(engine);
   onChange(() => scheduler.request('write'));
-  setManualSync(() => scheduler.request('manual'));
+  setManualSync(() => {
+    if (S.sync?.state === 'auth' && navigator.onLine) showAuth(db, 'signin', signedInAgain);
+    else scheduler.request('manual');
+  });
   scheduler.request('open');
 }
 
-async function startApp(): Promise<void> {
-  const db = await loadData();
+async function startApp(db: LocalDb | null, userId: string | null): Promise<void> {
+  started = true;
+  if (db && userId) {
+    try {
+      await loadStore(db, userId);
+      S.signedIn = true;
+    } catch {
+      S.msg = 'common.storageError';
+    }
+  }
   onChange(render);
   S.ready = true;
   try {
@@ -56,11 +61,27 @@ async function startApp(): Promise<void> {
   }
   initTimer();
   bindHandlers();
+  if (db) setLogout(() => void showLogout(db, () => location.reload()));
   render();
-  if (db) startSync(db);
+  if (db && S.signedIn) startSync(db);
 }
 
-initLocale();
-const start = (): void => void startApp();
-if (isUnlocked()) start();
-else showLogin(start);
+async function boot(): Promise<void> {
+  initLocale();
+  let db: LocalDb;
+  try {
+    db = await openLocalDb();
+  } catch {
+    S.msg = 'common.storageError';
+    return startApp(null, null);
+  }
+  // The password link comes back here with a recovery session.
+  getSupabase()?.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') showAuth(db, 'reset', started ? signedInAgain : (uid) => void startApp(db, uid));
+  });
+  const userId = await deviceUserId(db).catch(() => null);
+  if (userId) return startApp(db, userId);
+  showAuth(db, 'signin', (uid) => void startApp(db, uid));
+}
+
+void boot();

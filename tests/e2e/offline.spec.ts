@@ -1,12 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { seedDevice } from './fixtures';
 
 test('opens offline after the first visit and keeps the data', async ({ page, context }) => {
-  await page.goto('/overload/');
-  await page.fill('#lu', 'charles');
-  await page.fill('#lp', 'abc123');
-  await page.fill('#lp2', 'abc123');
-  await page.locator('#lf button[type=submit]').click();
-  await expect(page.locator('#login')).toHaveCount(0);
+  await seedDevice(page);
   await page.locator('#peso').fill('99.4');
   await page.locator('[data-a=savepeso]').click();
 

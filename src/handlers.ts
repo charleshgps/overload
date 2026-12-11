@@ -1,7 +1,6 @@
 import { render } from './app';
-import { lockSession } from './features/auth-local/lock';
 import { doExport, importFile } from './features/plano/view';
-import { requestManualSync } from './features/sync/status';
+import { requestLogout, requestManualSync } from './features/sync/status';
 import { listFor } from './features/treino/view';
 import type { Mode } from './domain/types';
 import { setLocale, t, type Locale } from './i18n';
@@ -99,8 +98,7 @@ function onClick(ev: MouseEvent): void {
       doExport(render);
       return;
     case 'logout':
-      lockSession();
-      location.reload();
+      requestLogout();
       return;
     case 'import':
       document.getElementById('imp')?.click();

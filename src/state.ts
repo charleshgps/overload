@@ -12,6 +12,7 @@ export interface AppState {
   msg: string; // catalog key of the warning shown above the screen, or ''
   editPeso: boolean;
   sync: SyncStatus | null; // null while there is no account to sync
+  signedIn: boolean; // a user is signed in on this device (meta userId)
 }
 
 export const S: AppState = {
@@ -25,4 +26,5 @@ export const S: AppState = {
   msg: '',
   editPeso: false,
   sync: null,
+  signedIn: false,
 };

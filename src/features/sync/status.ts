@@ -19,3 +19,14 @@ export function setManualSync(fn: (() => void) | null): void {
 export function requestManualSync(): void {
   manual?.();
 }
+
+let logout: (() => void) | null = null;
+
+/** Set by main: opens the sign-out dialog. */
+export function setLogout(fn: (() => void) | null): void {
+  logout = fn;
+}
+
+export function requestLogout(): void {
+  logout?.();
+}

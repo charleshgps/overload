@@ -46,7 +46,7 @@ function workoutCard(w: Workout): string {
 
 export function vPlano(): string {
   const cards = workouts().map(workoutCard).join('');
-  return `<h1>${esc(t('tab.plano'))}</h1>${langCard()}<p class="mut">${esc(t('plano.intro'))}</p>${cards}<section class="card"><h2>${esc(t('plano.progression'))}</h2><p class="mut">${esc(t('plano.progressionText'))}</p></section>${vBackup()}`;
+  return `<h1>${esc(t('tab.plano'))}</h1>${langCard()}<p class="mut">${esc(t('plano.intro'))}</p>${cards}<section class="card"><h2>${esc(t('plano.progression'))}</h2><p class="mut">${esc(t('plano.progressionText'))}</p></section>${vBackup()}${S.signedIn ? `<section class="card"><h2>${esc(t('auth.account'))}</h2><button class="wide" style="margin-top:10px" data-a="logout">${esc(t('plano.logout'))}</button></section>` : ''}`;
 }
 
 /** Shares the backup file when the device supports it; otherwise downloads it. */

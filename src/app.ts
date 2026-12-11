@@ -1,4 +1,5 @@
 import { vEvol } from './features/evolucao/view';
+import { syncBadge } from './features/sync/status';
 import { vPlano } from './features/plano/view';
 import { vTreino } from './features/treino/view';
 import { t } from './i18n';
@@ -27,11 +28,20 @@ export function render(): void {
   if (!app || !nav) return;
   const y = window.scrollY;
   const cur = TABS.find(([k]) => k === S.tab) ?? TABS[0];
-  app.innerHTML = `<div class="warn" id="msg" ${S.msg ? '' : 'hidden'}>${S.msg ? esc(t(S.msg)) : ''}</div>${cur[1]()}`;
+  app.innerHTML = `${S.sync ? syncBadge(S.sync) : ''}<div class="warn" id="msg" ${S.msg ? '' : 'hidden'}>${S.msg ? esc(t(S.msg)) : ''}</div>${cur[1]()}`;
   nav.setAttribute('aria-label', t('nav.label'));
   nav.innerHTML = TABS.map(
     ([k]) =>
       `<button data-a="tab" data-t="${k}" ${k === S.tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>${esc(t(`tab.${k}`))}</button>`,
   ).join('');
   window.scrollTo(0, y);
+}
+
+/** Redraws only the sync badge, so a status change never wipes what the user is typing. */
+export function renderSyncBadge(): void {
+  if (!S.ready) return;
+  const cur = document.getElementById('sync');
+  if (!S.sync) return cur?.remove();
+  if (cur) cur.outerHTML = syncBadge(S.sync);
+  else document.getElementById('app')?.insertAdjacentHTML('afterbegin', syncBadge(S.sync));
 }

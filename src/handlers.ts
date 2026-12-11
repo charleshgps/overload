@@ -1,14 +1,17 @@
 import { render } from './app';
-import { lockSession } from './features/auth-local/lock';
 import { doExport, importFile } from './features/plano/view';
+import { bringLegacy, skipLegacy } from './features/sync/import-prompt';
+import { requestLogout, requestManualSync } from './features/sync/status';
 import { listFor } from './features/treino/view';
-import { WORKOUTS } from './domain/workouts';
-import type { Mode, WorkoutId } from './domain/types';
+import type { Mode } from './domain/types';
 import { setLocale, t, type Locale } from './i18n';
 import { toIso } from './lib/dates';
 import { parseNum } from './lib/numbers';
-import { S, setDay } from './state';
-import { doneCount, setsOf, workoutFor } from './store/days';
+import { S } from './state';
+import {
+  InvalidValueError, chooseWorkout, currentUserId, doneCount, finishSession, logSet as storeLogSet, reopenSession,
+  saveBodyWeight, setMode, setProfileLocale, setsOf, unmarkSet, workoutFor,
+} from './store/data';
 import { addTimer, hideTimer, initTimer, keepAwake, startTimer, stopTimer } from './ui/timer';
 import { toast } from './ui/toast';
 
@@ -25,45 +28,57 @@ function scrollToCard(key: string, smooth = false): void {
   document.getElementById(`ex-${key}`)?.scrollIntoView({ block: 'start', ...(smooth ? { behavior: 'smooth' } : {}) });
 }
 
+/**
+ * Follows a store write without blocking the screen (memory is already updated when the call
+ * returns). `after` runs once the row is stored; a value the database would refuse shows a toast,
+ * a storage failure shows the storage warning.
+ */
+function follow(p: Promise<void>, after?: () => void, invalidKey = 'treino.setInvalid'): void {
+  p.then(after, (err: unknown) => {
+    if (err instanceof InvalidValueError) toast(t(invalidKey));
+    else {
+      S.msg = 'common.storageError';
+      render();
+    }
+  });
+}
+
 function logSet(b: HTMLElement): void {
   void keepAwake();
   const k = b.dataset.k ?? '';
   const j = Number(b.dataset.j);
-  const w = workoutFor(S.days, S.date);
+  const w = workoutFor(S.date);
   if (!w) return;
   const L = listFor(w, S.date);
   const e2 = L.find((x) => x.key === k);
   if (!e2) return;
-  const wasOk = !!setsOf(S.days, S.date, k)[j]?.ok;
+  const wasOk = !!setsOf(S.date, e2)[j]?.done;
   const kg = parseNum(inputValue('in-kg'));
   const r = parseNum(inputValue('in-r'));
-  const bw = WORKOUTS[w].location === 'home' || e2.unit === 's';
+  const bw = w.location === 'home' || e2.exercise.unit === 's';
   if (r == null || r <= 0 || (kg == null && !bw)) {
     toast(r == null || r <= 0 ? t('treino.needReps') : t('treino.needKg'));
     return;
   }
-  setDay(S.date, (d) => {
-    d.wid = d.wid ?? w;
-    d.sets = d.sets ?? {};
-    const a = (d.sets[k] = d.sets[k] ?? []);
-    while (a.length <= j) a.push({ kg: null, r: null, ok: false });
-    a[j] = { kg, r, ok: true };
+  const date = S.date;
+  follow(storeLogSet(date, e2, j, kg, r), () => {
+    delete S.draft[`${k}:${j}`];
+    delete S.curSet[k];
+    const done = doneCount(date, e2) >= e2.sets;
+    const all = L.every((x) => doneCount(date, x) >= x.sets);
+    if (done && S.openEx === k) S.openEx = null;
+    render();
+    if (all) {
+      hideTimer();
+      toast(t('treino.allDone'));
+    } else if (done) {
+      const nx = L.find((x) => doneCount(date, x) < x.sets);
+      if (nx) scrollToCard(nx.key, true);
+      toast(t('treino.exDone'));
+      if (!wasOk) startTimer(e2.we.restS);
+    } else if (!wasOk) startTimer(e2.we.restS);
   });
-  delete S.draft[`${k}:${j}`];
-  delete S.curSet[k];
-  const done = doneCount(S.days, S.date, k) >= e2.sets;
-  const all = L.every((x) => doneCount(S.days, S.date, x.key) >= x.sets);
-  if (done && S.openEx === k) S.openEx = null;
   render();
-  if (all) {
-    hideTimer();
-    toast(t('treino.allDone'));
-  } else if (done) {
-    const nx = L.find((x) => doneCount(S.days, S.date, x.key) < x.sets);
-    if (nx) scrollToCard(nx.key, true);
-    toast(t('treino.exDone'));
-    if (!wasOk) startTimer(e2.restS);
-  } else if (!wasOk) startTimer(e2.restS);
 }
 
 function onClick(ev: MouseEvent): void {
@@ -77,12 +92,30 @@ function onClick(ev: MouseEvent): void {
       render();
       window.scrollTo(0, 0);
       return;
+    case 'legacyimport':
+      b.setAttribute('disabled', '');
+      bringLegacy().then(
+        (msg) => {
+          toast(msg);
+          render();
+        },
+        () => {
+          S.msg = 'common.storageError';
+          render();
+        },
+      );
+      return;
+    case 'legacyskip':
+      follow(skipLegacy(), render);
+      return;
+    case 'sync':
+      requestManualSync();
+      return;
     case 'export':
       doExport(render);
       return;
     case 'logout':
-      lockSession();
-      location.reload();
+      requestLogout();
       return;
     case 'import':
       document.getElementById('imp')?.click();
@@ -114,38 +147,30 @@ function onClick(ev: MouseEvent): void {
         toast(t('treino.weightInvalid'));
         return;
       }
-      setDay(S.date, (d) => {
-        d.peso = v;
-      });
-      S.editPeso = false;
-      toast(t('treino.weightSaved'));
+      follow(saveBodyWeight(S.date, v), () => {
+        S.editPeso = false;
+        toast(t('treino.weightSaved'));
+        render();
+      }, 'treino.weightInvalid');
       render();
       return;
     }
     case 'wid':
-      setDay(S.date, (d) => {
-        d.wid = b.dataset.w as WorkoutId;
-      });
+      if (b.dataset.w) follow(chooseWorkout(S.date, b.dataset.w));
       render();
       return;
     case 'mode':
-      setDay(S.date, (d) => {
-        d.mode = b.dataset.m as Mode;
-      });
+      follow(setMode(S.date, b.dataset.m as Mode));
       render();
       return;
     case 'finish':
-      setDay(S.date, (d) => {
-        d.fin = Date.now();
-      });
+      follow(finishSession(S.date));
       toast(t('treino.finished'));
       render();
       window.scrollTo(0, 0);
       return;
     case 'reopen':
-      setDay(S.date, (d) => {
-        delete d.fin;
-      });
+      follow(reopenSession(S.date));
       render();
       return;
     case 'open':
@@ -170,10 +195,9 @@ function onClick(ev: MouseEvent): void {
     case 'undo': {
       const k = b.dataset.k ?? '';
       const j = Number(b.dataset.j);
-      setDay(S.date, (d) => {
-        const z = d.sets?.[k]?.[j];
-        if (z) z.ok = false;
-      });
+      const w = workoutFor(S.date);
+      const l = w ? listFor(w, S.date).find((x) => x.key === k) : undefined;
+      if (l) follow(unmarkSet(S.date, l, j));
       S.draft = {};
       render();
       return;
@@ -196,7 +220,10 @@ function onChange(ev: Event): void {
   const el = ev.target;
   if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLSelectElement)) return;
   if (el.id === 'lang') {
-    setLocale(el.value as Locale);
+    const locale = el.value as Locale;
+    setLocale(locale);
+    // Also kept on the profile, to follow the account to other devices (no store before sign in).
+    if (currentUserId()) follow(setProfileLocale(locale));
     initTimer();
     render();
     return;

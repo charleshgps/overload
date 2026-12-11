@@ -30,5 +30,5 @@ export default defineConfig({
       workbox: { globPatterns: ['**/*.{js,css,html,png,woff2,webmanifest}'], navigateFallback: '/overload/index.html' },
     }),
   ],
-  test: { environment: 'jsdom', include: ['tests/unit/**/*.test.ts'] },
+  test: { environment: 'jsdom', include: ['tests/unit/**/*.test.ts', 'tests/db/**/*.test.ts'] },
 });

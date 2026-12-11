@@ -1,14 +1,28 @@
 import { test, expect } from '@playwright/test';
+import { seedDevice } from './fixtures';
 
 test('opens offline after the first visit and keeps the data', async ({ page, context }) => {
-  await page.goto('/overload/');
-  await page.fill('#lu', 'charles');
-  await page.fill('#lp', 'abc123');
-  await page.fill('#lp2', 'abc123');
-  await page.locator('#lf button[type=submit]').click();
-  await expect(page.locator('#login')).toHaveCount(0);
+  await seedDevice(page);
   await page.locator('#peso').fill('99.4');
   await page.locator('[data-a=savepeso]').click();
+  // The screen updates before IndexedDB commits: wait for the row before reloading.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const req = indexedDB.open('overload', 1);
+            req.onsuccess = () => {
+              const c = req.result.transaction('body_weights').objectStore('body_weights').count();
+              c.onsuccess = () => {
+                req.result.close();
+                resolve(c.result);
+              };
+            };
+          }),
+      ),
+    )
+    .toBe(1);
 
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload(); // the service worker takes control

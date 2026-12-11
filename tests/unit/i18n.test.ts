@@ -94,13 +94,13 @@ describe('first launch', () => {
 describe('tp() plurals', () => {
   beforeEach(() => setLocale('pt-BR'));
   it('picks the plural form for the language', () => {
-    expect(tp('plano.imported', 0)).toBe('Nenhum dia importado');
-    expect(tp('plano.imported', 1)).toBe('1 dia importado');
-    expect(tp('plano.imported', 3)).toBe('3 dias importados');
+    expect(tp('plano.imported', 0)).toBe('Nenhum registro importado');
+    expect(tp('plano.imported', 1)).toBe('1 registro importado');
+    expect(tp('plano.imported', 3)).toBe('3 registros importados');
     setLocale('en');
-    expect(tp('plano.imported', 1)).toBe('1 day imported');
-    expect(tp('plano.imported', 2)).toBe('2 days imported');
+    expect(tp('plano.imported', 1)).toBe('1 record imported');
+    expect(tp('plano.imported', 2)).toBe('2 records imported');
     setLocale('es');
-    expect(tp('plano.imported', 1)).toBe('1 día importado');
+    expect(tp('plano.imported', 1)).toBe('1 registro importado');
   });
 });

@@ -23,5 +23,6 @@ Diferenças intencionais em relação ao app atual:
 - O dia da semana por extenso vem do `Intl` ("Segunda-feira" em vez de "Segunda").
 - A data do último backup passa a ser gravada como AAAA-MM-DD (dia local) e mostrada no formato do idioma; o valor antigo DD/MM/AAAA continua sendo lido.
 - Registros novos gravam o modo em inglês (`"full"`, `"short"`, `"alt"`); o app antigo leria um backup novo sempre como treino completo.
+- O descanso vem de segundos (`rest_s`) e aparece com `formatRest`: menos de 120 s como "90 s", senão em minutos ("2 min", "2,5 min" com o separador do idioma). Substitui o texto livre antigo ("2–3 min", "60–90 s").
 
 Pendente (ação de pessoas): revisão dos textos `en.json` e `es.json` por alguém fluente, em especial os nomes dos exercícios.

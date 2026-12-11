@@ -1,17 +1,18 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { seedDevice } from './fixtures';
+
+/** Workout names and focus are the user's own data (created in their language), not interface text. */
+const USER_TEXT = (JSON.parse(readFileSync('tests/fixtures/starter.json', 'utf8')).workouts as { name: string; focus: string | null }[])
+  .flatMap((w) => [w.name, w.focus ?? ''])
+  .filter(Boolean)
+  .sort((a, b) => b.length - a.length);
 
 test.use({ locale: 'pt-BR' });
 
 async function open(page: Page) {
   await page.clock.setFixedTime(new Date('2026-12-07T09:00:00')); // Monday: Workout A
-  await page.goto('/overload/');
-  if (await page.locator('#lf').count()) {
-    await page.fill('#lu', 'charles');
-    await page.fill('#lp', 'abc123');
-    if (await page.locator('#lp2').count()) await page.fill('#lp2', 'abc123');
-    await page.locator('#lf button[type=submit]').click();
-    await expect(page.locator('#login')).toHaveCount(0);
-  }
+  await seedDevice(page);
 }
 
 test('logs a set, shows progress, and switches language', async ({ page }) => {
@@ -25,8 +26,20 @@ test('logs a set, shows progress, and switches language', async ({ page }) => {
   await page.locator('[data-a=ok]').click();
   await expect(page.locator('#ttot')).toHaveText('1 de 21');
 
-  const stored = await page.evaluate(() => localStorage.getItem('treino-roxo'));
-  expect(stored).toContain('"kg":60');
+  const pendingSets = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('overload', 1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const rows = await new Promise<{ kg: number; reps: number; _dirty: number }[]>((resolve) => {
+      const req = db.transaction('set_logs').objectStore('set_logs').getAll();
+      req.onsuccess = () => resolve(req.result);
+    });
+    db.close();
+    return rows.map((r) => [r.kg, r.reps, r._dirty]);
+  });
+  expect(pendingSets).toEqual([[60, 8, 1]]);
 
   await page.locator('[data-a=tab][data-t=plano]').click();
   await page.locator('#lang').selectOption('en');
@@ -67,19 +80,6 @@ test('uses the Archivo font for text and number fields', async ({ page }) => {
   for (const f of fonts) expect(f).toContain('Archivo');
 });
 
-test('login: wrong password is rejected and the right one opens the app', async ({ page }) => {
-  await open(page); // creates the access
-  await page.evaluate(() => sessionStorage.clear());
-  await page.reload();
-  await page.fill('#lu', 'charles');
-  await page.fill('#lp', 'errada');
-  await page.locator('#lf button[type=submit]').click();
-  await expect(page.locator('.err')).toBeVisible();
-  await page.fill('#lp', 'abc123');
-  await page.locator('#lf button[type=submit]').click();
-  await expect(page.locator('#login')).toHaveCount(0);
-});
-
 test('native controls use the dark color scheme', async ({ page }) => {
   await open(page);
   const scheme = await page.evaluate(() => document.querySelector<HTMLMetaElement>('meta[name=color-scheme]')?.content);
@@ -100,11 +100,7 @@ test('import merges a legacy backup and reads its Portuguese modes', async ({ pa
   await page.locator('#imp').setInputFiles(
     backup({ '2026-11-30': { peso: 101 }, '2026-12-08': { mode: 'cheia' }, '2026-12-09': { mode: 'curto' } }),
   );
-  await expect(page.locator('#toast')).toHaveText('3 dias importados');
-  const days = await page.evaluate(() => JSON.parse(localStorage.getItem('treino-roxo') as string).days);
-  expect(days['2026-12-07'].peso).toBe(99.4); // kept
-  expect(days['2026-11-30'].peso).toBe(101); // added
-  expect(days['2026-12-09'].mode).toBe('short');
+  await expect(page.locator('#toast')).toHaveText('3 registros importados');
 
   await page.locator('[data-a=tab][data-t=treino]').click();
   await page.locator('[data-a=pick][data-d="2026-12-09"]').click(); // Wednesday: Workout B, "curto"
@@ -140,22 +136,6 @@ test('rest timer starts after a set, adds 30 s and can be skipped', async ({ pag
   await expect(page.locator('#timer')).toBeHidden();
 });
 
-test('login: five wrong passwords lock the form for a while', async ({ page }) => {
-  await open(page);
-  await page.evaluate(() => sessionStorage.clear());
-  await page.reload();
-  await page.fill('#lu', 'charles');
-  for (let i = 0; i < 5; i++) {
-    await page.fill('#lp', 'errada');
-    await page.locator('#lf button[type=submit]').click();
-    await expect(page.locator('#lp')).toHaveValue(''); // the form is redrawn once the check finishes
-    await expect(page.locator('.err')).toHaveText('Usuário ou senha incorretos.');
-  }
-  await page.fill('#lp', 'abc123');
-  await page.locator('#lf button[type=submit]').click();
-  await expect(page.locator('.err')).toHaveText('Muitas tentativas. Aguarde alguns segundos.');
-});
-
 /** Portuguese words from the pt-BR catalog that never appear in the en or es texts ("Peso" is Spanish too). */
 const PT_ONLY = /\b(Treino|treinos?|Séries|séries?|Concluir|Salvar|Editar|Exercício|Evolução|Plano|academia|hoje|Sair|Supino|Remada|Agachamento|Cadeira|Próxima|Pular|Último|Nenhum|Arquivo|Usuário|Senha|Esqueci|Apagar|Substituto|Recordes|Desmarcar)\b/;
 
@@ -176,7 +156,8 @@ for (const lang of ['en', 'es']) {
         );
         return `${document.body.innerText}\n${attrs.join('\n')}`;
       });
-      for (const line of text.split('\n')) if (PT_ONLY.test(line)) found.push(`${tab}: ${line.trim()}`);
+      const ui = USER_TEXT.reduce((acc, u) => acc.split(u).join(''), text);
+      for (const line of ui.split('\n')) if (PT_ONLY.test(line)) found.push(`${tab}: ${line.trim()}`);
     }
     expect(found).toEqual([]);
   });

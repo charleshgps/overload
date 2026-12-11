@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
+    "test:e2e:remote": "playwright test --config playwright.remote.config.ts",
     "test:db": "vitest run tests/db",
     "gen:catalog": "tsx scripts/gen-catalog.ts",
     "test:remote": "vitest run --config vitest.remote.config.ts",

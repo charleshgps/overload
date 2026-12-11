@@ -62,6 +62,30 @@ Para testar o isolamento entre usuários no Supabase de verdade, use um projeto 
 
 Para produção: `npx supabase link --project-ref <ref de produção>` e depois `npm run db:push:prod`.
 
+### Variáveis de ambiente
+
+| Variável | Onde fica | Para quê |
+|---|---|---|
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Variáveis do repositório (Actions → Variables), lidas no build do deploy | O app fala com a produção. Sem elas, o build abre só a tela de entrar e não sincroniza. |
+| `VITE_TURNSTILE_SITE_KEY` | Idem | Captcha do cadastro. Vazia, o cadastro não mostra captcha. |
+| `TEST_SUPABASE_URL`, `TEST_SUPABASE_ANON_KEY`, `TEST_SUPABASE_SERVICE_KEY`, `TEST_DB_URL` | Só em `.env.test` (ignorado pelo git) | Testes contra o projeto de teste. |
+
+A chave *service role* só existe em `.env.test` e nos *secrets* do painel. Nunca recebe o prefixo `VITE_`, porque tudo com esse prefixo vai para dentro do app publicado.
+
+### Testes
+
+| Comando | O que roda | Rede |
+|---|---|---|
+| `npm test` | Unitários (jsdom) e regras do banco | Não |
+| `npm run test:db` | Só as migrações no Postgres em memória (PGlite) | Não |
+| `npm run test:e2e` | Playwright no build local, com um Supabase inalcançável (o app roda como num aparelho sem sessão) | Não |
+| `npm run test:remote` | Isolamento entre usuários e sincronização de ida e volta no projeto de teste | Sim, `.env.test` |
+| `npm run test:e2e:remote` | Criar conta, treinar offline, sincronizar e abrir num segundo aparelho, no navegador, contra o projeto de teste (build em `dist-remote`, porta 4174) | Sim, `.env.test` |
+
+Sem `.env.test`, os dois últimos aparecem como *skipped*. Para o `test:e2e:remote`, o projeto de teste deve estar sem captcha; se pedir confirmação de e-mail, o teste confirma pela chave *service role*.
+
+`npm run gen:catalog` regenera o catálogo de exercícios e os treinos iniciais (migração `0002_catalog.sql` e `tests/fixtures/starter.json`) a partir dos treinos em `src/domain/workouts.ts` e dos catálogos de idioma.
+
 ## Contas e e-mails
 
 Os e-mails de confirmação e de nova senha ficam em `supabase/templates/` e escolhem o idioma pelo `locale` gravado no cadastro (pt-BR quando falta). A configuração do Auth está em `supabase/config.jsonc`: URL do site, redirecionamentos locais, confirmação de e-mail obrigatória e senha com pelo menos 8 caracteres.

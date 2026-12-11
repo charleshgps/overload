@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-remote
 test-results
 playwright-report
 .superpowers

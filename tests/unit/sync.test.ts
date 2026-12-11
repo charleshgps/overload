@@ -297,4 +297,17 @@ describe('sync engine', () => {
       { state: 'synced', pending: 0 },
     ]);
   });
+
+  it('reports how many stored rows the last run changed', async () => {
+    const local = await fresh();
+    const remote = new FakeRemote();
+    const engine = new SyncEngine(local, remote);
+    await engine.run();
+    expect(engine.changed()).toBe(0);
+    remote.write('sessions', [row('s1', '2026-12-10T10:00:00.000Z'), row('s2', '2026-12-10T10:00:00.000Z')]);
+    await engine.run();
+    expect(engine.changed()).toBe(2);
+    await engine.run();
+    expect(engine.changed()).toBe(0);
+  });
 });

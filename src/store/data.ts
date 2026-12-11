@@ -120,20 +120,39 @@ function notify(): void {
 }
 
 /** Updates memory, notifies listeners, then stores the rows as pending. */
+// A reload must not replace memory with IndexedDB rows read before a local write reached the disk.
+let writeGen = 0;
+let writesInFlight: Promise<void> = Promise.resolve();
+
 async function write(changes: [TableName, AnyRow[]][]): Promise<void> {
   if (!db) throw new Error('store not loaded');
+  const target = db;
+  writeGen++;
   for (const [table, list] of changes) setMemory(table, list);
   notify();
-  for (const [table, list] of changes) await db.put(table, list);
+  const done = (async () => {
+    for (const [table, list] of changes) await target.put(table, list);
+  })();
+  writesInFlight = writesInFlight.then(
+    () => done.catch(() => undefined),
+    () => done.catch(() => undefined),
+  );
+  await done;
 }
 
 async function reload(): Promise<void> {
   if (!db) throw new Error('store not loaded');
-  const next = emptyRows();
-  for (const t of TABLES) for (const r of await db.all(t)) next[t].set(r.id, strip(r));
-  rows = next;
-  catalogStale = true;
-  rebuildLogs();
+  for (;;) {
+    await writesInFlight;
+    const gen = writeGen;
+    const next = emptyRows();
+    for (const t of TABLES) for (const r of await db.all(t)) next[t].set(r.id, strip(r));
+    if (gen !== writeGen) continue; // a write started meanwhile: read again once it is stored
+    rows = next;
+    catalogStale = true;
+    rebuildLogs();
+    return;
+  }
 }
 
 // ---- Loading ----

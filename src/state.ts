@@ -1,4 +1,5 @@
 import { toIso, type IsoDate } from './lib/dates';
+import type { SyncStatus } from './sync/engine';
 
 export interface AppState {
   openEx: string | null; // Listed.key of the open exercise card
@@ -10,6 +11,7 @@ export interface AppState {
   ready: boolean;
   msg: string; // catalog key of the warning shown above the screen, or ''
   editPeso: boolean;
+  sync: SyncStatus | null; // null while there is no account to sync
 }
 
 export const S: AppState = {
@@ -22,4 +24,5 @@ export const S: AppState = {
   ready: false,
   msg: '',
   editPeso: false,
+  sync: null,
 };

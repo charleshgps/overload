@@ -5,6 +5,7 @@ import { openLocalDb } from '../../src/db/local';
 import { bindHandlers } from '../../src/handlers';
 import { setLocale } from '../../src/i18n';
 import { S } from '../../src/state';
+import { syncBadge } from '../../src/features/sync/status';
 import { loadStore, onChange } from '../../src/store/data';
 import { initTimer, startTimer, stopTimer } from '../../src/ui/timer';
 
@@ -68,5 +69,45 @@ describe('language switch', () => {
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(async () => expect((await db.all('profiles'))[0].locale).toBe('es'));
     expect(document.querySelector('h1')?.textContent).toBe('Plan');
+  });
+});
+
+describe('sync badge', () => {
+  it('badge texts in three languages', () => {
+    const one = { state: 'pending' as const, pending: 1 };
+    const text = () => {
+      document.body.innerHTML = syncBadge(one);
+      return document.getElementById('sync')?.textContent?.trim();
+    };
+    expect(text()).toBe('1 pendente');
+    setLocale('en');
+    expect(text()).toBe('1 pending');
+    setLocale('es');
+    expect(text()).toBe('1 pendiente');
+    setLocale('pt-BR');
+    document.body.innerHTML = syncBadge({ state: 'pending', pending: 3 });
+    expect(document.getElementById('sync')?.textContent?.trim()).toBe('3 pendentes');
+  });
+
+  it('every state has a text and the button triggers sync', () => {
+    for (const state of ['synced', 'offline', 'error', 'auth'] as const) {
+      document.body.innerHTML = syncBadge({ state, pending: 0 });
+      const b = document.getElementById('sync')!;
+      expect(b.dataset.a).toBe('sync');
+      expect(b.textContent?.trim()).not.toMatch(/^sync\./);
+    }
+  });
+
+  it('the app shows the badge when there is a sync status', () => {
+    S.ready = true;
+    S.tab = 'plano';
+    S.msg = '';
+    S.sync = null;
+    render();
+    expect(document.getElementById('sync')).toBeNull();
+    S.sync = { state: 'offline', pending: 2 };
+    render();
+    expect(document.getElementById('sync')?.textContent?.trim()).toBe('Offline');
+    S.sync = null;
   });
 });

@@ -174,5 +174,11 @@
   "plano.imported.one": "{n} registro importado",
   "plano.imported.other": "{n} registros importados",
   "plano.unmapped.one": "{n} registro ficou de fora.",
-  "plano.unmapped.other": "{n} registros ficaram de fora."
+  "plano.unmapped.other": "{n} registros ficaram de fora.",
+  "sync.synced": "Sincronizado",
+  "sync.pending.one": "{n} pendente",
+  "sync.pending.other": "{n} pendentes",
+  "sync.offline": "Offline",
+  "sync.error": "Falha ao sincronizar, tentando de novo",
+  "sync.auth": "Entre de novo para sincronizar"
 }

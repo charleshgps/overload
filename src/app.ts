@@ -1,4 +1,5 @@
 import { vEvol } from './features/evolucao/view';
+import { syncBadge } from './features/sync/status';
 import { vPlano } from './features/plano/view';
 import { vTreino } from './features/treino/view';
 import { t } from './i18n';
@@ -27,7 +28,7 @@ export function render(): void {
   if (!app || !nav) return;
   const y = window.scrollY;
   const cur = TABS.find(([k]) => k === S.tab) ?? TABS[0];
-  app.innerHTML = `<div class="warn" id="msg" ${S.msg ? '' : 'hidden'}>${S.msg ? esc(t(S.msg)) : ''}</div>${cur[1]()}`;
+  app.innerHTML = `${S.sync ? syncBadge(S.sync) : ''}<div class="warn" id="msg" ${S.msg ? '' : 'hidden'}>${S.msg ? esc(t(S.msg)) : ''}</div>${cur[1]()}`;
   nav.setAttribute('aria-label', t('nav.label'));
   nav.innerHTML = TABS.map(
     ([k]) =>

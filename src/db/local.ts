@@ -10,7 +10,10 @@ export interface LocalDb {
   dirty(table: TableName): Promise<LocalRow[]>;
   /** Clears the pending flag only where the stored updated_at is still the pushed one. */
   markClean(table: TableName, rows: AnyRow[]): Promise<void>;
-  /** Merges server rows in one transaction; returns how many stored rows changed. */
+  /**
+   * Merges server rows in one transaction; returns how many rows arrived in a version the device
+   * did not have (new row or other updated_at). A re-read or the echo of its own push counts 0.
+   */
   applyRemote(table: TableName, rows: AnyRow[]): Promise<number>;
   getMeta<T>(key: string): Promise<T | undefined>;
   setMeta(key: string, value: unknown): Promise<void>;
@@ -88,7 +91,7 @@ export async function openLocalDb(name = 'overload'): Promise<LocalDb> {
         const local = (await tx.store.get(r.id)) as LocalRow | undefined;
         if (local && local._dirty === 1 && isAfter(local.updated_at, r.updated_at)) continue;
         await tx.store.put({ ...r, _dirty: 0 });
-        changed++;
+        if (!local || !sameInstant(local.updated_at, r.updated_at)) changed++;
       }
       await tx.done;
       return changed;

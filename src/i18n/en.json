@@ -174,5 +174,11 @@
   "plano.imported.one": "{n} record imported",
   "plano.imported.other": "{n} records imported",
   "plano.unmapped.one": "{n} record was left out.",
-  "plano.unmapped.other": "{n} records were left out."
+  "plano.unmapped.other": "{n} records were left out.",
+  "sync.synced": "Synced",
+  "sync.pending.one": "{n} pending",
+  "sync.pending.other": "{n} pending",
+  "sync.offline": "Offline",
+  "sync.error": "Sync failed, trying again",
+  "sync.auth": "Sign in again to sync"
 }

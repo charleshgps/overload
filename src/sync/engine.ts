@@ -81,6 +81,7 @@ export class SyncEngine {
   private readonly listeners = new Set<(s: SyncStatus) => void>();
   private inFlight: Promise<SyncStatus> | null = null;
   private failures = 0;
+  private changedRows = 0;
 
   constructor(
     private readonly local: LocalDb,
@@ -102,6 +103,11 @@ export class SyncEngine {
     return this.inFlight;
   }
 
+  /** Stored rows the last pull changed: the in-memory store needs a reload only when this is above 0. */
+  changed(): number {
+    return this.changedRows;
+  }
+
   status(): SyncStatus {
     return { ...this.current };
   }
@@ -120,6 +126,7 @@ export class SyncEngine {
   }
 
   private async runOnce(): Promise<SyncStatus> {
+    this.changedRows = 0;
     if (!this.isOnline()) return this.finish('offline');
     try {
       for (const t of TABLES) if (t.push) await this.pushTable(t.name);
@@ -161,7 +168,7 @@ export class SyncEngine {
     for (;;) {
       const page = await this.remote.pull(table, after, this.pageSize);
       if (page.length === 0) return;
-      await this.local.applyRemote(table, page);
+      this.changedRows += await this.local.applyRemote(table, page);
       const last = page[page.length - 1];
       if (typeof last.server_updated_at !== 'string') throw new Error(`${table}: pulled row without server_updated_at`);
       after = { at: last.server_updated_at, id: last.id };

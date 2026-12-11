@@ -1,6 +1,7 @@
 import { render } from './app';
 import { lockSession } from './features/auth-local/lock';
 import { doExport, importFile } from './features/plano/view';
+import { requestManualSync } from './features/sync/status';
 import { listFor } from './features/treino/view';
 import type { Mode } from './domain/types';
 import { setLocale, t, type Locale } from './i18n';
@@ -90,6 +91,9 @@ function onClick(ev: MouseEvent): void {
       S.tab = (b.dataset.t as typeof S.tab) ?? 'treino';
       render();
       window.scrollTo(0, 0);
+      return;
+    case 'sync':
+      requestManualSync();
       return;
     case 'export':
       doExport(render);

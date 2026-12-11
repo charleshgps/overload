@@ -45,6 +45,27 @@ describe('device session', () => {
   });
 });
 
+describe('another user after signing out', () => {
+  it('signing out keeping the data, then another user signs in: the rows are wiped', async () => {
+    const db = await fresh();
+    await onSignedIn(db, 'u1');
+    await db.put('body_weights', [{ id: 'w1', updated_at: at }]);
+    await signOut(db, false);
+    await onSignedIn(db, 'u2');
+    expect(await deviceUserId(db)).toBe('u2');
+    expect(await db.all('body_weights')).toHaveLength(0);
+  });
+
+  it('the same user signing in again keeps the rows', async () => {
+    const db = await fresh();
+    await onSignedIn(db, 'u1');
+    await db.put('body_weights', [{ id: 'w1', updated_at: at }]);
+    await signOut(db, false);
+    await onSignedIn(db, 'u1');
+    expect(await db.all('body_weights')).toHaveLength(1);
+  });
+});
+
 describe('auth error messages', () => {
   it('maps known Supabase codes and never shows raw text', () => {
     expect(authErrorKey({ code: 'invalid_credentials', status: 400, message: 'Invalid login credentials' })).toBe('auth.err.credentials');

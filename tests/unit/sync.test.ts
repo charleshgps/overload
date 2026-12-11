@@ -310,4 +310,30 @@ describe('sync engine', () => {
     await engine.run();
     expect(engine.changed()).toBe(0);
   });
+
+  it('a local write after a sync shows as pending at once', async () => {
+    const local = await fresh();
+    const remote = new FakeRemote();
+    const engine = new SyncEngine(local, remote);
+    await engine.run();
+    const seen: SyncStatus[] = [];
+    engine.subscribe((s) => seen.push(s));
+    await local.put('sessions', [row('s1', '2026-12-10T10:00:00.000Z')]);
+    expect(await engine.refreshPending()).toEqual({ state: 'pending', pending: 1 });
+    expect(seen).toEqual([{ state: 'pending', pending: 1 }]);
+    // No change: no new notification.
+    await engine.refreshPending();
+    expect(seen).toHaveLength(1);
+    await engine.run();
+    expect(engine.status()).toEqual({ state: 'synced', pending: 0 });
+  });
+
+  it('refreshPending keeps offline, error and auth states', async () => {
+    const local = await fresh();
+    const remote = new FakeRemote();
+    const engine = new SyncEngine(local, remote, { isOnline: () => false });
+    await engine.run();
+    await local.put('sessions', [row('s1', '2026-12-10T10:00:00.000Z')]);
+    expect(await engine.refreshPending()).toEqual({ state: 'offline', pending: 1 });
+  });
 });

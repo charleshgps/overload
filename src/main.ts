@@ -10,7 +10,7 @@ import { setLogout, setManualSync } from './features/sync/status';
 import { bindHandlers } from './handlers';
 import { initLocale } from './i18n';
 import { S } from './state';
-import { applyRemoteChanges, loadStore, onChange } from './store/data';
+import { afterWrites, applyRemoteChanges, loadStore, onChange } from './store/data';
 import { SyncEngine } from './sync/engine';
 import { startScheduler } from './sync/scheduler';
 import { supabaseRemote } from './sync/supabase-remote';
@@ -35,7 +35,11 @@ function startSync(db: LocalDb): void {
     else renderSyncBadge();
   });
   const scheduler = startScheduler(engine);
-  onChange(() => scheduler.request('write'));
+  onChange(() => {
+    scheduler.request('write');
+    // The badge shows the change as pending once it is on disk, not 'synced' during the debounce.
+    void afterWrites().then(() => engine.refreshPending());
+  });
   setManualSync(() => {
     if (S.sync?.state === 'auth' && navigator.onLine) showAuth(db, 'signin', signedInAgain);
     else scheduler.request('manual');

@@ -1,3 +1,4 @@
+import { legacyPromptCard } from '../sync/import-prompt';
 import type { Listed, Mode, SetLog, Workout } from '../../domain/types';
 import { t } from '../../i18n';
 import { mondayOf, shiftDays, toIso, weekdayOf, type IsoDate } from '../../lib/dates';
@@ -98,7 +99,7 @@ export function vTreino(): string {
   const w = workoutFor(S.date);
   const now = toIso(new Date());
   const where = w ? `${w.focus ? ` · ${w.focus}` : ''} · ${isHome(w) ? t('treino.home') : t('treino.gym')}` : '';
-  const head = `${weekBar()}<div class="row sp"><h1>${esc(w ? w.name : t('treino.restTitle'))}</h1>${S.date === now ? '' : `<button data-a="today">${esc(t('treino.goToday'))}</button>`}</div><p class="mut" style="margin-top:0">${esc(`${weekdayLong(S.date)}, ${shortDate(S.date)}${where}`)}</p>`;
+  const head = `${legacyPromptCard()}${weekBar()}<div class="row sp"><h1>${esc(w ? w.name : t('treino.restTitle'))}</h1>${S.date === now ? '' : `<button data-a="today">${esc(t('treino.goToday'))}</button>`}</div><p class="mut" style="margin-top:0">${esc(`${weekdayLong(S.date)}, ${shortDate(S.date)}${where}`)}</p>`;
   const pick = `<details><summary>${esc(t('treino.change'))}</summary><div class="row" style="margin:6px 0">${workouts().map((k) => `<button data-a="wid" data-w="${esc(k.id)}" class="${k.id === w?.id ? 'p' : ''}">${esc(k.name)}</button>`).join('')}</div></details>`;
   if (!w) {
     const text = weekdayOf(S.date) === 6 ? t('treino.saturday') : t('treino.restAdvice');

@@ -203,5 +203,9 @@
   "auth.err.rate": "Too many attempts. Wait a moment and try again.",
   "auth.err.network": "No connection. Check the internet and try again.",
   "auth.err.storage": "This browser is not saving your data.",
-  "auth.err.generic": "Something went wrong. Try again."
+  "auth.err.generic": "Something went wrong. Try again.",
+  "import.found.one": "We found {n} day logged on this device before the account. Bring it into your account?",
+  "import.found.other": "We found {n} days logged on this device before the account. Bring them into your account?",
+  "import.bring": "Bring",
+  "import.skip": "Not now"
 }

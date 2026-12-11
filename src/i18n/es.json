@@ -203,5 +203,9 @@
   "auth.err.rate": "Demasiados intentos. Espera un poco y vuelve a intentarlo.",
   "auth.err.network": "Sin conexión. Revisa internet y vuelve a intentarlo.",
   "auth.err.storage": "Este navegador no está guardando tus datos.",
-  "auth.err.generic": "Algo salió mal. Vuelve a intentarlo."
+  "auth.err.generic": "Algo salió mal. Vuelve a intentarlo.",
+  "import.found.one": "Encontramos {n} día registrado en este dispositivo antes de la cuenta. ¿Traerlo a tu cuenta?",
+  "import.found.other": "Encontramos {n} días registrados en este dispositivo antes de la cuenta. ¿Traerlos a tu cuenta?",
+  "import.bring": "Traer",
+  "import.skip": "Ahora no"
 }

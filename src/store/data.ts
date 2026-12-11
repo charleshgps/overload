@@ -190,6 +190,17 @@ export async function applyRemoteChanges(): Promise<void> {
   await applyPendingLocale();
 }
 
+/** A device setting kept with the user's local data (wiped with it). */
+export async function getStoreMeta<T>(key: string): Promise<T | undefined> {
+  if (!db) throw new Error('store not loaded');
+  return db.getMeta<T>(key);
+}
+
+export async function setStoreMeta(key: string, value: unknown): Promise<void> {
+  if (!db) throw new Error('store not loaded');
+  await db.setMeta(key, value);
+}
+
 export function onChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);

@@ -1,5 +1,6 @@
 import { render } from './app';
 import { doExport, importFile } from './features/plano/view';
+import { bringLegacy, skipLegacy } from './features/sync/import-prompt';
 import { requestLogout, requestManualSync } from './features/sync/status';
 import { listFor } from './features/treino/view';
 import type { Mode } from './domain/types';
@@ -90,6 +91,22 @@ function onClick(ev: MouseEvent): void {
       S.tab = (b.dataset.t as typeof S.tab) ?? 'treino';
       render();
       window.scrollTo(0, 0);
+      return;
+    case 'legacyimport':
+      b.setAttribute('disabled', '');
+      bringLegacy().then(
+        (msg) => {
+          toast(msg);
+          render();
+        },
+        () => {
+          S.msg = 'common.storageError';
+          render();
+        },
+      );
+      return;
+    case 'legacyskip':
+      follow(skipLegacy(), render);
       return;
     case 'sync':
       requestManualSync();

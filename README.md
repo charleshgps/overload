@@ -61,3 +61,15 @@ Para testar o isolamento entre usuários no Supabase de verdade, use um projeto 
 3. `npm run test:remote` cria dois usuários temporários, verifica o isolamento e apaga os usuários no fim. Sem `.env.test`, a suíte aparece como *skipped*.
 
 Para produção: `npx supabase link --project-ref <ref de produção>` e depois `npm run db:push:prod`.
+
+## Contas e e-mails
+
+Os e-mails de confirmação e de nova senha ficam em `supabase/templates/` e escolhem o idioma pelo `locale` gravado no cadastro (pt-BR quando falta). A configuração do Auth está em `supabase/config.jsonc`: URL do site, redirecionamentos locais, confirmação de e-mail obrigatória e senha com pelo menos 8 caracteres.
+
+Para aplicar na produção, com o painel do Supabase aberto:
+
+1. `npx supabase link --project-ref <ref de produção>` e `npx supabase config push`. Se a CLI não enviar os modelos, cole o HTML de cada arquivo em Authentication → Email Templates, com os assuntos que estão no `config.jsonc`.
+2. **SMTP:** em Authentication → SMTP, use o Resend (`smtp.resend.com`, porta 465, usuário `resend`, senha = chave de API) com um remetente do domínio verificado. Enquanto não houver domínio, vale o e-mail embutido do Supabase, que envia poucos e-mails por hora: cadastros e pedidos de nova senha além disso falham com "Muitas tentativas".
+3. **Captcha:** em Authentication → Bot protection, ative o Turnstile com a *secret key*. A *site key* vai na variável de repositório `VITE_TURNSTILE_SITE_KEY` (Settings → Secrets and variables → Actions → Variables), junto com `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
+4. **URL Configuration:** confira o *Site URL* (`https://charleshgps.github.io/overload/`) e as URLs de redirecionamento.
+5. Teste: crie uma conta com o app em inglês e outra em espanhol e confira o idioma dos e-mails recebidos.

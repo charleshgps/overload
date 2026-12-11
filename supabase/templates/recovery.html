@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:24px;background:#1d1745;font-family:Arial,Helvetica,sans-serif">
+<div style="max-width:480px;margin:0 auto;background:#271f5c;border-radius:14px;padding:24px">
+<p style="margin:0 0 16px;font-size:18px;font-weight:700;color:#8f84ea">Overload</p>
+{{ if eq .Data.locale "en" }}
+<h1 style="margin:0 0 12px;font-size:22px;color:#e7e3ff">Reset your password</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#aaa4de">Tap the button to choose a new password for Overload.</p>
+<p style="margin:0 0 20px"><a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#8f84ea;color:#1d1745;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">Choose new password</a></p>
+<p style="margin:0;font-size:12px;line-height:1.5;color:#aaa4de">If you did not ask for this, ignore this email. Your password stays the same.</p>
+{{ else if eq .Data.locale "es" }}
+<h1 style="margin:0 0 12px;font-size:22px;color:#e7e3ff">Restablecer contraseña</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#aaa4de">Toca el botón para elegir una contraseña nueva para Overload.</p>
+<p style="margin:0 0 20px"><a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#8f84ea;color:#1d1745;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">Crear contraseña nueva</a></p>
+<p style="margin:0;font-size:12px;line-height:1.5;color:#aaa4de">Si no lo pediste, ignora este correo. Tu contraseña sigue igual.</p>
+{{ else }}
+<h1 style="margin:0 0 12px;font-size:22px;color:#e7e3ff">Redefinir senha</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#aaa4de">Toque no botão para escolher uma nova senha para o Overload.</p>
+<p style="margin:0 0 20px"><a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#8f84ea;color:#1d1745;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">Criar nova senha</a></p>
+<p style="margin:0;font-size:12px;line-height:1.5;color:#aaa4de">Se você não pediu isso, ignore este e-mail. Sua senha continua a mesma.</p>
+{{ end }}
+</div>
+</body>
+</html>

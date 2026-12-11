@@ -5,6 +5,24 @@ test('opens offline after the first visit and keeps the data', async ({ page, co
   await seedDevice(page);
   await page.locator('#peso').fill('99.4');
   await page.locator('[data-a=savepeso]').click();
+  // The screen updates before IndexedDB commits: wait for the row before reloading.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const req = indexedDB.open('overload', 1);
+            req.onsuccess = () => {
+              const c = req.result.transaction('body_weights').objectStore('body_weights').count();
+              c.onsuccess = () => {
+                req.result.close();
+                resolve(c.result);
+              };
+            };
+          }),
+      ),
+    )
+    .toBe(1);
 
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload(); // the service worker takes control

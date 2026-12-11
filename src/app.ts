@@ -36,3 +36,12 @@ export function render(): void {
   ).join('');
   window.scrollTo(0, y);
 }
+
+/** Redraws only the sync badge, so a status change never wipes what the user is typing. */
+export function renderSyncBadge(): void {
+  if (!S.ready) return;
+  const cur = document.getElementById('sync');
+  if (!S.sync) return cur?.remove();
+  if (cur) cur.outerHTML = syncBadge(S.sync);
+  else document.getElementById('app')?.insertAdjacentHTML('afterbegin', syncBadge(S.sync));
+}

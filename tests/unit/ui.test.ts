@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render } from '../../src/app';
+import { render, renderSyncBadge } from '../../src/app';
 import { openLocalDb } from '../../src/db/local';
 import { bindHandlers } from '../../src/handlers';
 import { setLocale } from '../../src/i18n';
@@ -108,6 +108,17 @@ describe('sync badge', () => {
     S.sync = { state: 'offline', pending: 2 };
     render();
     expect(document.getElementById('sync')?.textContent?.trim()).toBe('Offline');
+    // A status change redraws only the badge: a typed value survives.
+    const typed = document.createElement('input');
+    typed.id = 'typed';
+    document.getElementById('app')!.appendChild(typed);
+    typed.value = '99.4';
+    S.sync = { state: 'synced', pending: 0 };
+    renderSyncBadge();
+    expect(document.getElementById('sync')?.textContent?.trim()).toBe('Sincronizado');
+    expect((document.getElementById('typed') as HTMLInputElement).value).toBe('99.4');
     S.sync = null;
+    renderSyncBadge();
+    expect(document.getElementById('sync')).toBeNull();
   });
 });

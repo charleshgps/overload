@@ -1,10 +1,11 @@
 import '@fontsource-variable/archivo/wdth.css';
 import './styles/app.css';
-import { render } from './app';
+import { render, renderSyncBadge } from './app';
 import { getSupabase } from './auth/client';
 import { showAuth, showLogout } from './auth/screens';
 import { deviceUserId } from './auth/session';
 import { openLocalDb, type LocalDb } from './db/local';
+import { loadLegacyDecision } from './features/sync/import-prompt';
 import { setLogout, setManualSync } from './features/sync/status';
 import { bindHandlers } from './handlers';
 import { initLocale } from './i18n';
@@ -31,7 +32,7 @@ function startSync(db: LocalDb): void {
   engine.subscribe((s) => {
     S.sync = s;
     if (engine.changed() > 0) void applyRemoteChanges().then(render, render);
-    else render();
+    else renderSyncBadge();
   });
   const scheduler = startScheduler(engine);
   onChange(() => scheduler.request('write'));
@@ -47,6 +48,7 @@ async function startApp(db: LocalDb | null, userId: string | null): Promise<void
   if (db && userId) {
     try {
       await loadStore(db, userId);
+      await loadLegacyDecision();
       S.signedIn = true;
     } catch {
       S.msg = 'common.storageError';

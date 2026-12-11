@@ -3,7 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import { remoteEnv } from '../remote/env';
 
 const env = remoteEnv();
-const email = `overload-e2e+${Date.now()}@example.com`;
+// Reserved test domain: hosted Auth refuses example.com in sign up, and no e-mail is ever sent here.
+const email = `overload-e2e-${Date.now()}@example.test`;
 const password = `Pw-${Date.now()}-e2e`;
 const MONDAY = new Date('2026-12-07T09:00:00'); // Workout A
 
@@ -39,25 +40,18 @@ test.describe('account against the remote test project', () => {
     if (id) await admin().auth.admin.deleteUser(id);
   });
 
-  test('create account, train offline, sync, open on a second device', async ({ browser }) => {
-    // Device 1 creates the account.
+  test('sign in, train offline, sync, open on a second device', async ({ browser }) => {
+    // The account is created with the service key (sign up sends e-mail; its form is covered by
+    // tests/e2e/auth.spec.ts). Signing in, the first download and sync go through the app.
+    const created = await admin().auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { locale: 'pt-BR', consent_at: new Date().toISOString(), terms_version: '0' },
+    });
+    expect(created.error).toBeNull();
     const d1 = await newDevice(browser);
-    await d1.locator('#an').click();
-    await d1.fill('#ae', email);
-    await d1.fill('#ap', password);
-    await d1.fill('#ap2', password);
-    await d1.locator('#ac').check();
-    await d1.locator('#af button[type=submit]').click();
-    await expect(d1.locator('#login .sub, #login .err').first()).toBeVisible();
-    await expect(d1.locator('#login .err')).toHaveCount(0);
-    if (await d1.locator('#ai').count()) {
-      // The project asks for e-mail confirmation: confirm with the service key, then sign in.
-      const id = await userId();
-      expect(id).not.toBeNull();
-      await admin().auth.admin.updateUserById(id!, { email_confirm: true });
-      await d1.locator('#ai').click();
-    }
-    if (await d1.locator('#af').count()) await signIn(d1);
+    await signIn(d1);
     await expect(d1.getByText('Treino A').first()).toBeVisible();
 
     // Morning weight online, then a set offline.
